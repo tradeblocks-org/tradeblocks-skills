@@ -1,5 +1,5 @@
 {
- "_source": "Trimmed rows and headers from Option Omega staging get_trade_log responses recorded 2026-09-29 (Card #4294): saved backtest 95yq0M3GrgcxMAr0VIxw, saved portfolio kwP4k1spypFwrf82KPQt, scratch run NH4nJDQKPNj2x5KFzNpa. Rows are verbatim; only the row count is trimmed.",
+ "_source": "Trimmed rows and headers from Option Omega staging get_trade_log responses recorded 2026-09-29: saved backtest 95yq0M3GrgcxMAr0VIxw, saved portfolio kwP4k1spypFwrf82KPQt, scratch run NH4nJDQKPNj2x5KFzNpa. Rows are verbatim; only the row count is trimmed.",
  "savedBacktest": {
   "tradeColumns": [
    "dateOpened",
