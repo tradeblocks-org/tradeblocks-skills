@@ -97,6 +97,10 @@ The triage skill's calibration cases are frozen check results in `tests/fixtures
 
 The example cost scenario (`skills/is-this-backtest-lambo-or-lada/templates/costs-example.json`) is the skill author's researched SPX scenario with a source label and a date. It changes rarely; update its values and date in one commit.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to write a skill that fits this repository.
+
 ## Links
 
 - [TradeBlocks](https://github.com/tradeblocks-org/tradeblocks) — Main application
