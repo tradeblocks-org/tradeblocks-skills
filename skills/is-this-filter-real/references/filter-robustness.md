@@ -12,7 +12,7 @@ If skipping the middle of the distribution helps, so that **both** extreme tails
 
 ## Single-day dependence
 
-Short-premium and 0DTE blocks often have a handful of days that dominate total P&L. If removing one day turns Δ from clearly positive to near zero or negative, the filter is really a forecast of that day. Report the day, its P&L, and whether the filter keeps or removes it.
+Short-premium and 0DTE blocks often have a handful of days that dominate total P&L. If removing one day turns Δ from clearly positive to near zero or negative, the filter is really a forecast of that day. Report the day, its P&L, and whether the filter keeps or removes it. Removing a day the filter keeps cannot change a P&L Δ, so the decisive day is the largest one the filter removes.
 
 ## Coverage and carried-forward values
 

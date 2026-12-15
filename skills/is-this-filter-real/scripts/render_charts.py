@@ -37,7 +37,7 @@ def _title(fig, r, view):
 def threshold_curve(r, out):
     obj, key, ylabel = _obj(r)
     fig, ax = plt.subplots(figsize=(7, 4.2), dpi=160)
-    region = set(r.get("region", {}).get("thresholds") or [])
+    region = set((r.get("region") or {}).get("thresholds") or [])
     centre_dir = (r.get("centre") or {}).get("direction")
     for direction in ("lt", "gt"):
         pts = sorted((p for p in r["curve"] if p["direction"] == direction and p.get(key) is not None),
@@ -80,6 +80,14 @@ def threshold_curve(r, out):
     plt.close(fig)
 
 
+def _bars(ax, xs, vals, w, color, label):
+    """Bars for measured values; a missing value is marked n/a, never drawn as zero."""
+    ax.bar(xs, [float("nan") if v is None else v for v in vals], w, color=color, label=label)
+    for x, v in zip(xs, vals):
+        if v is None:
+            ax.text(x, 0, "n/a", ha="center", va="bottom", fontsize=7, color=COLORS["neutral"])
+
+
 def per_year(r, out):
     years = r.get("years") or []
     if not years:
@@ -89,13 +97,13 @@ def per_year(r, out):
     w = 0.38
     obj = r.get("objective") or "totalPl"
     if obj != "totalPl" and any(y.get("objectiveDeltaCentre") is not None for y in years):
-        ax.bar(xs, [y.get("objectiveDeltaCentre") or 0 for y in years], w, color=COLORS["centre"], label="centre")
+        _bars(ax, xs, [y.get("objectiveDeltaCentre") for y in years], w, COLORS["centre"], "centre")
         ylabel = f"Δ {obj}"
     else:
         best = [y.get("deltaBest") for y in years]
         if any(v is not None for v in best):
-            ax.bar([x - w / 2 for x in xs], [v or 0 for v in best], w, color=COLORS["neutral"], label="best")
-        ax.bar([x + w / 2 for x in xs], [y.get("deltaCentre") or 0 for y in years], w, color=COLORS["centre"], label="centre")
+            _bars(ax, [x - w / 2 for x in xs], best, w, COLORS["neutral"], "best")
+        _bars(ax, [x + w / 2 for x in xs], [y.get("deltaCentre") for y in years], w, COLORS["centre"], "centre")
         ylabel = "Δ total P&L ($)"
     ax.set_xticks(xs, [f"{y['year']}\n(n={y['covered']})" for y in years], fontsize=8)
     ax.axhline(0, color=COLORS["neutral"], lw=0.8)

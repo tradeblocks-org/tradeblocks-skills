@@ -4,7 +4,7 @@ description: Tests whether an entry or skip filter on one field (a market field 
 compatibility: Requires a TradeBlocks MCP server whose filter_curve supports unit "day", risk objectives (sharpe, mar, maxDrawdown), groupBy/bins and a selection-adjusted permutation, and whose find_predictive_fields supports rank methods (TradeBlocks 4.5+; 4.6 adds minKeptFraction, configurable permutation limits and the permutation_cannot_reject warning). Python 3.9+ with matplotlib is optional, only for PNG charts.
 metadata:
   author: carsten
-  version: "1.3.0"
+  version: "1.3.1"
 ---
 
 # Is this filter real?
@@ -92,24 +92,26 @@ One `filter_curve` call per objective with `fields: [whole family]` (up to the s
 
 ```sql
 SELECT date_opened, SUM(pl) AS day_pl FROM trades.trade_data
-WHERE block_id = '<blockId>' GROUP BY date_opened ORDER BY ABS(day_pl) DESC LIMIT 3
+WHERE block_id = '<blockId>' GROUP BY date_opened ORDER BY ABS(day_pl) DESC LIMIT 20
 ```
 
-For the top day `d`, run `filter_curve` with `thresholds: [candidate]` on `[start, d−1]` and `[d+1, end]` and add the two Δ (additive over disjoint ranges, `totalPl` only).
+For each listed day, note whether the candidate keeps or removes it. Test two days: the top day `d` overall and the top day among those the candidate **removes** (`r`). For `totalPl`, Δ is minus the P&L of the removed days, so `r` is the largest single contribution to Δ; excluding a kept day takes the same amount out of the filtered and the baseline total and leaves Δ unchanged. A check on a kept `d` alone therefore cannot fail. If no listed day is removed, raise the limit. For each tested day, run `filter_curve` with `thresholds: [candidate]` on `[start, day−1]` and `[day+1, end]` and add the two Δ (additive over disjoint ranges, `totalPl` only). The edge check uses Δ without `r`.
 
 For a drawdown claim, find the episode that sets the baseline drawdown (peak and trough of cumulative daily P&L):
 
 ```sql
 WITH d AS (SELECT date_opened, SUM(pl) AS p FROM trades.trade_data
            WHERE block_id = '<blockId>' GROUP BY 1),
-e AS (SELECT date_opened, SUM(p) OVER (ORDER BY date_opened) AS eq FROM d),
+s AS (SELECT MIN(date_opened) - INTERVAL 1 DAY AS date_opened, 0 AS p FROM d   -- starting equity
+      UNION ALL SELECT date_opened, p FROM d),
+e AS (SELECT date_opened, SUM(p) OVER (ORDER BY date_opened) AS eq FROM s),
 m AS (SELECT date_opened, eq, MAX(eq) OVER (ORDER BY date_opened) AS peak FROM e)
 SELECT date_opened AS trough, eq - peak AS drawdown FROM m ORDER BY drawdown LIMIT 1
 ```
 
-The peak is the last date before the trough with `eq = peak`. Then run the candidate on `[start, peak−1]` and `[trough+1, end]`: drawdown and MAR are not additive, so report each range's change separately and say whether any of the drawdown cut remains outside the episode. A date range cannot drop a single day.
+The starting row (zero P&L, the day before the first trade) keeps a drawdown from the first day visible. The peak is the last date before the trough with `eq = peak`; if that is the starting row, the episode begins with the first trade and there is no range before it. Then run the candidate on `[start, peak−1]` and `[trough+1, end]`: drawdown and MAR are not additive, so report each range's change separately and say whether any of the drawdown cut remains outside the episode. A date range cannot drop a single day.
 
-Risk purpose: the single-day check passes if the objective Δ (e.g. Sharpe) stays at or above the minimum improvement in both ranges around the largest day; report the P&L part as well. Report Δ with and without `d` and whether the filter removes `d`. If Δ without `d` is near zero or below half, the filter mostly avoids one day. For drawdown-based claims, name the episode the drawdown comes from.
+Risk purpose: the single-day check passes if the objective Δ (e.g. Sharpe) stays at or above the minimum improvement in both ranges around the largest day; report the P&L part as well. Report Δ with and without each tested day and whether the filter removes it. If Δ without `r` is near zero or below half, the filter mostly avoids one day. For drawdown-based claims, name the episode the drawdown comes from.
 
 **7b. Per year.** `filter_curve` with `mode: <candidate direction>`, `thresholds: [candidate]`; `perYear` applies the full-sample threshold to each year (consistency, not independent evidence). Mark partial years and `lowSampleWarning` rows.
 
