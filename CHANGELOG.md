@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+### Added
+
 - **`option-archive-import` (new).** Loads 1-minute option quotes from a local Parquet day-file archive into TradeBlocks with the server's `import_option_archive` tool (TradeBlocks 4.6+): agrees the selection (ticker root, existing days), runs a dry run, imports until nothing remains and checks the result. `scripts/thetadata_dump.py` builds such an archive from ThetaData (0DTE or full chain, resumable).
+
+### Fixed
+
+- **`dc-analysis` checks when a field was knowable before proposing an entry filter.** Closing VIX, VIX change during the trade, and other exit or holding-period fields remain available for retrospective diagnosis.
 
 ## 4.0.2
 
