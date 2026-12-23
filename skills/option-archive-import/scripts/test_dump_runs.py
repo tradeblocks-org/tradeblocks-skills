@@ -27,16 +27,23 @@ class Server:
 
     def __init__(self, answers):
         self.answers, self.asked, self.keys, self.schedule = answers, [], [], {}
+        self.expirations = []                                 # every expiration the root ever had
 
     def client(self, api_key, dataframe_type):
         self.keys.append(api_key)
         return self
 
     def option_list_contracts(self, kind, day, symbol):
-        exps = sorted(e for d, e in self.answers if d == day.isoformat() and (d, e) not in getattr(self, "unlisted", ()))
+        exps = sorted(e for d, e in self.answers if d == day.isoformat())
         if not exps:
             raise NoData()
         return pl.DataFrame({"expiration": exps})
+
+    def option_list_expirations(self, symbol):
+        if isinstance(self.expirations, Exception):
+            raise self.expirations
+        return pl.DataFrame({"symbol": [symbol] * len(self.expirations), "expiration": self.expirations},
+                            schema={"symbol": pl.String, "expiration": pl.String})
 
     def calendar_on_date(self, day):
         answer = self.schedule.get(day.isoformat(), "open")
@@ -159,8 +166,33 @@ def test_only_a_clear_full_close_counts_as_closed(dump, answer):
 
 def test_0dte_day_without_an_expiration_is_not_empty(dump):
     server = Server({(TUE, WED): 3})
-    code, entries, _ = dump(server, "0dte", TUE, TUE)
-    assert (code, entries[TUE]["status"]) == (0, "no_expiration")
+    server.expirations = [MON, WED]
+    for _ in range(2):
+        code, entries, _ = dump(server, "0dte", TUE, TUE)
+        assert (code, entries[TUE]["status"]) == (0, "no_expiration")
+
+
+@pytest.mark.parametrize("expirations", [
+    [MON, TUE, WED],                                          # something did expire: its quotes are missing
+    [], [MON], [WED],                                         # the list says nothing about this day
+    RuntimeError("INVALID_ARGUMENT"), NoData()])
+def test_missing_quotes_are_a_gap_even_if_other_expirations_trade(dump, capsys, expirations):
+    server = Server({(TUE, WED): 3})                          # the day's own contract list shows only Wednesday
+    server.expirations = expirations
+    for options in ([], [], ["--retry-empty"]):
+        code, entries, _ = dump(server, "0dte", TUE, TUE, *options)
+        assert (code, entries[TUE]["status"]) == (1, "no_data")
+        assert f"without data: {TUE}" in capsys.readouterr().out
+    server.answers[(TUE, TUE)] = 5
+    assert dump(server, "0dte", TUE, TUE, "--retry-empty")[::2] == (0, {TUE: 5})
+
+
+def test_retry_also_asks_again_for_days_without_an_expiration(dump):
+    server = Server({})
+    server.expirations = [MON, WED]
+    assert dump(server, "0dte", TUE, TUE)[1][TUE]["status"] == "no_expiration"
+    server.answers[(TUE, TUE)] = 5
+    assert dump(server, "0dte", TUE, TUE, "--retry-empty")[::2] == (0, {TUE: 5})
 
 
 # ---- expirations that fail
@@ -214,7 +246,7 @@ def test_expiration_no_longer_listed_stays_missing(dump):
 def test_refused_0dte_day_fails_only_if_something_expires_that_day(dump):
     refused = RuntimeError("INVALID_ARGUMENT: bad request")
     server = Server({(MON, MON): refused, (TUE, TUE): refused, (TUE, WED): 3})
-    server.unlisted = {(TUE, TUE)}                            # Tuesday: contracts trade, none expires
+    server.expirations = [MON, WED]                           # Tuesday: contracts trade, none expires
     code, entries, files = dump(server, "0dte", MON, TUE)
     assert (code, files) == (1, {})
     assert {d: e["status"] for d, e in entries.items()} == {TUE: "no_expiration"}

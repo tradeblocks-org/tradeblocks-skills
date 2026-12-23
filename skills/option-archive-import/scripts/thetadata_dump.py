@@ -10,8 +10,8 @@ Resumable: <out>/<ROOT>/manifest_<mode>.jsonl lists finished days; the last line
 (New York) and later days are never fetched or recorded. A day without quotes is recorded as closed
 (exchange holiday), no_expiration (0dte mode: nothing expires that day) or, if neither is certain, no_data.
 Every run names the no_data and partial days in its range and exits with 1 while there are any;
---retry-empty asks for them again. If a request for one expiration fails or is refused, the
-whole day fails: it is not recorded, the exit code is 1 and the next run tries it again. If the server lists
+--retry-empty asks for them again, and for the no_expiration days to be safe.
+If a request for one expiration fails or is refused, the whole day fails: it is not recorded, the exit code is 1 and the next run tries it again. If the server lists
 an expiration but has no data for it, the day is saved as partial with the missing expirations in the
 manifest; the exit code is 1 and --retry-empty fetches the day again. A retry adds to the saved file: for each
 expiration it keeps whichever version has more rows. ThetaData allows one session
@@ -97,9 +97,18 @@ def retry(fn, label, no_data_error, tries=5):
     raise RuntimeError(f"giving up {label}")
 
 
-def listed_expirations(c, nde, root, day):
-    contracts = retry(lambda: c.option_list_contracts("quote", day, symbol=root), f"{root} {day} list", nde)
-    return sorted({str(x)[:10] for x in contracts["expiration"].to_list()}) if contracts is not None else []
+def expiration_dates(df):
+    return sorted({str(x)[:10] for x in df["expiration"].to_list()}) if df is not None else []
+
+
+def nothing_expires(c, nde, root, day):
+    """True only if the root's list of all expirations spans the day and does not name it. The contracts quoted
+    that day cannot answer this: an expiration whose quotes are missing is absent from them too."""
+    try:
+        exps = expiration_dates(retry(lambda: c.option_list_expirations(root), f"{root} expirations", nde))
+    except Refused:
+        return False
+    return bool(exps) and exps[0] < day.isoformat() < exps[-1] and day.isoformat() not in exps
 
 
 def exchange_closed(c, nde, day):
@@ -112,14 +121,12 @@ def exchange_closed(c, nde, day):
 
 
 def why_no_quotes(c, nde, root, day, mode):
-    """Status of a day without quotes. "closed" (exchange holiday) and "no_expiration" (0dte mode: contracts trade,
-    but none expires that day) are complete. Anything unclear is "no_data", which counts as a gap."""
+    """Status of a day without quotes. "closed" (exchange holiday) and "no_expiration" (0dte mode: nothing
+    expires that day) are complete. Anything unclear is "no_data", which counts as a gap."""
     if exchange_closed(c, nde, day):
         return "closed"
-    if mode == "0dte":
-        exps = listed_expirations(c, nde, root, day)
-        if exps and day.isoformat() not in exps:
-            return "no_expiration"
+    if mode == "0dte" and nothing_expires(c, nde, root, day):
+        return "no_expiration"
     return "no_data"
 
 
@@ -130,10 +137,10 @@ def fetch_day(c, pl, nde, root, day, mode):
         try:
             return retry(lambda: q(day), f"{root} {day}", nde), []
         except Refused:
-            if day.isoformat() in listed_expirations(c, nde, root, day):
+            if why_no_quotes(c, nde, root, day, mode) == "no_data":
                 raise
-            return None, []  # nothing expires on this day
-    exps = listed_expirations(c, nde, root, day)
+            return None, []
+    exps = expiration_dates(retry(lambda: c.option_list_contracts("quote", day, symbol=root), f"{root} {day} list", nde))
     parts, missing = [], []
     with ThreadPoolExecutor(max_workers=2) as ex:
         futs = {ex.submit(retry, lambda e=e: q(dt.date.fromisoformat(e)), f"{root} {day} exp {e}", nde): e for e in exps}
@@ -169,7 +176,7 @@ def main(argv=None):
     ap.add_argument("--from", dest="frm", required=True)
     ap.add_argument("--to", required=True)
     ap.add_argument("--key-file", help="file with a line THETADATA_API_KEY=<key>, or nothing but the key")
-    ap.add_argument("--retry-empty", action="store_true", help="also fetch days again that are recorded without data or as partial")
+    ap.add_argument("--retry-empty", action="store_true", help="also ask again for days recorded without data, without an expiration or as partial")
     a = ap.parse_args(argv)
 
     import polars as pl
@@ -183,7 +190,7 @@ def main(argv=None):
     manifest.parent.mkdir(parents=True, exist_ok=True)
     lines = manifest.read_text().splitlines() if manifest.exists() else []
     have = {e["date"]: e for e in map(json.loads, filter(str.strip, lines))}  # the last entry of a day counts
-    done = {d for d, e in have.items() if not (a.retry_empty and e["status"] in ("no_data", "partial"))}
+    done = {d for d, e in have.items() if not (a.retry_empty and e["status"] in ("no_data", "partial", "no_expiration"))}
     wanted = weekdays(dt.date.fromisoformat(a.frm), dt.date.fromisoformat(a.to))
     today = exchange_today()
     days = [d for d in wanted if d < today and d.isoformat() not in done]
