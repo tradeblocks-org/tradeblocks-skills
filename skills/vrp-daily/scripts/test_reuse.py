@@ -1,13 +1,16 @@
-"""Tests of the rerun rule: rows in --out are reused only when every setting is the one they were computed with.
+"""Tests of which days are computed and reused: rows in --out are reused only when every setting is the one
+they were computed with, and a trading day is computed only after its close.
 
 Run: python3 -m unittest discover -s scripts"""
 import contextlib
 import csv
+import datetime as dt
 import io
 import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 import vrp_daily as v  # noqa: E402
@@ -114,6 +117,42 @@ class ReuseTest(base.DbCase):
         code, _, err = self.run_vrp()
         self.assertEqual(code, 2)
         self.assertIn("mode", err)
+
+    def at(self, *utc):
+        return mock.patch.object(v, "utc_now", lambda: dt.datetime(*utc, tzinfo=dt.timezone.utc), create=True)
+
+    def test_day_is_refused_until_the_close(self):
+        multi = ["--market-db", self.db, "--mode", "multi", "--weight", "tau", "--from", DAY, "--out", self.out]
+        with self.at(2024, 3, 4, 20, 59):                             # 15:59 in New York, all bars already there
+            for args in (self.args, self.args + ["--force"], self.args + ["--check"], multi):
+                code, _, err = self.run_vrp(args=args)
+                self.assertEqual(code, 2)
+                self.assertIn("not over", err)
+                self.assertFalse(os.path.exists(self.out))
+        with self.at(2024, 3, 4, 21, 0):
+            self.assertEqual(self.run_vrp()[0], 0)
+
+    def test_unfinished_day_is_left_out_named_and_added_later(self):
+        atm, puts, calls = self.prices
+        tl = self.tradelog("two.csv", {d: (atm, puts, calls) for d in (DAY, "2024-03-06")})
+        args = ["--market-db", self.db, "--tradelog", tl, "--entry", "09:45", "--from", DAY, "--out", self.out,
+                "--allow-gaps"]
+        with self.at(2024, 3, 6, 20, 30):
+            code, _, err = self.run_vrp(args=args)
+        self.assertEqual((code, [r["date"] for r in self.rows()]), (0, [DAY]))
+        self.assertIn("2024-03-06", err)
+        code, text, err = self.run_vrp(args=args)
+        self.assertEqual((code, [r["date"] for r in self.rows()]), (0, [DAY, "2024-03-06"]))
+        self.assertIn("1 new", text)
+        self.assertNotIn("not over", err)
+
+    def test_first_unfinished_day(self):
+        for utc, day in (((2024, 3, 4, 20, 59), "2024-03-04"), ((2024, 3, 4, 21, 0), "2024-03-05"),
+                         ((2024, 3, 5, 3, 0), "2024-03-05"),          # still the evening of 4 March in New York
+                         ((2024, 7, 1, 19, 59), "2024-07-01"),        # 15:59 in summer time
+                         ((2024, 7, 1, 21, 0), "2024-07-02")):
+            with self.subTest(utc=utc), self.at(*utc):
+                self.assertEqual(v.first_unfinished_day(), day)
 
     def test_preflight_only_ignores_the_old_file(self):
         self.first_run()
