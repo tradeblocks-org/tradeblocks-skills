@@ -104,3 +104,39 @@ def test_empty_days_are_retried_on_request(dump):
     asked = len(server.asked)
     dump(server, "0dte", MON, MON, "--retry-empty")           # the day now has data: nothing left to retry
     assert len(server.asked) == asked
+
+
+# ---- expirations that fail
+
+def test_refused_expiration_fails_the_chain_day(dump):
+    server = Server({(MON, MON): 3, (MON, WED): RuntimeError("INVALID_ARGUMENT: bad request")})
+    assert dump(server, "chain", MON, MON) == (1, {}, {})
+    server.answers[(MON, WED)] = 2
+    code, entries, files = dump(server, "chain", MON, MON)
+    assert (code, entries[MON]["status"], files) == (0, "ok", {MON: 5})
+
+
+def test_listed_expiration_without_data_makes_the_day_partial(dump):
+    server = Server({(MON, MON): 3, (MON, WED): 0})
+    code, entries, files = dump(server, "chain", MON, MON)
+    assert (code, entries[MON]["status"], entries[MON]["missing"], files) == (1, "partial", [WED], {MON: 3})
+    server.answers[(MON, WED)] = 2
+    code, entries, files = dump(server, "chain", MON, MON, "--retry-empty")
+    assert (code, entries[MON]["status"], files) == (0, "ok", {MON: 5})
+
+
+def test_retry_that_returns_less_keeps_the_earlier_file(dump):
+    server = Server({(MON, MON): 3, (MON, WED): 0})
+    dump(server, "chain", MON, MON)
+    server.answers[(MON, MON)] = 1
+    code, entries, files = dump(server, "chain", MON, MON, "--retry-empty")
+    assert (code, entries[MON]["rows"], files) == (1, 3, {MON: 3})
+
+
+def test_refused_0dte_day_fails_only_if_something_expires_that_day(dump):
+    refused = RuntimeError("INVALID_ARGUMENT: bad request")
+    server = Server({(MON, MON): refused, (TUE, TUE): refused, (TUE, WED): 3})
+    server.unlisted = {(TUE, TUE)}                            # Tuesday: contracts trade, none expires
+    code, entries, files = dump(server, "0dte", MON, TUE)
+    assert (code, files) == (1, {})
+    assert {d: e["status"] for d, e in entries.items()} == {TUE: "no_data"}
