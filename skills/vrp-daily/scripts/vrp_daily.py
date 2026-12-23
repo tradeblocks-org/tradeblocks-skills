@@ -37,6 +37,7 @@ Inputs (read-only): --market-db (market.duckdb of the TradeBlocks data directory
 Outputs: --out full CSV (one row per day), --dataset CSV for import_daily_dataset. The settings of a run are
   recorded in <out>.settings.json. A rerun reuses the rows in --out only if every setting and source is the
   recorded one; otherwise it stops (exit 2) and names the difference. --force recomputes and replaces the file.
+  A trading day that is not over yet is never computed: it is named and left out.
 
 Modes:
   --check        preflight only: per day SPX minute bars and IV source; prints a summary and the list
@@ -56,7 +57,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 try:
     import numpy as np
@@ -1254,7 +1255,33 @@ def write_csv(path, fields, rows):
     os.replace(tmp, path)
 
 
-SETTINGS_FORMAT = 1       # raise this when a calculation rule changes, so that older rows are not reused
+SETTINGS_FORMAT = 2       # raise this when a calculation rule changes, so that older rows are not reused
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+def first_unfinished_day():
+    """The first date whose 16:00 close in New York has not passed. UTC-5 all year: in summer the day counts as
+    over an hour after the close, never too early."""
+    now = utc_now() - timedelta(hours=5)
+    return (now.date() + timedelta(days=1 if now.hour >= 16 else 0)).isoformat()
+
+
+def leave_out_unfinished(a, con):
+    """Ends the period at the last finished trading day, and says so when that leaves something out."""
+    first = first_unfinished_day()
+    if a.date_to and a.date_to < first:
+        return
+    if a.date_from and a.date_from >= first:
+        fail(f"{a.date_from} is not over yet; nothing was computed. Run again after the close")
+    has_bars = con.execute("SELECT COUNT(*) FROM market.spot WHERE ticker = ? AND CAST(date AS VARCHAR) >= ?",
+                           [a.underlying, first]).fetchone()[0]
+    if a.date_to or has_bars:
+        print(f"note: {first} is not over yet; it and later days are left out. Run again after the close",
+              file=sys.stderr)
+    a.date_to = (datetime.strptime(first, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
 
 
 def run_settings(a):
@@ -1310,7 +1337,7 @@ def reusable_rows(out, settings):
         return {r["date"]: r for r in csv.DictReader(fh) if r.get("iv_mf")}
 
 
-def run_multi(a, con, out, compute=True):
+def run_multi(a, con, out, settings, compute=True):
     """Multi mode: the 26 entries of MULTI_ENTRIES per day, one row per entry (optional --per-entry) and a daily
     aggregate per column over the entries, weighted by tau (minutes to 16:00) or equal, needing at least
     MULTI_MIN_VALID valid entries for that column. Quotes only (option_quote_minutes). Returns an exit code."""
@@ -1381,7 +1408,7 @@ def run_multi(a, con, out, compute=True):
     if not compute:
         return EXIT_GAPS if short and not a.allow_gaps else 0
     write_csv(out, fields, rows)
-    write_settings(out, run_settings(a))
+    write_settings(out, settings)
     if a.per_entry:
         write_csv(a.per_entry, [f for f in fields if f not in ("n_entries", "weight")], per_rows)
     if a.dataset:
@@ -1466,6 +1493,7 @@ def main(argv=None):
     existing = {} if multi or a.check or a.force else reusable_rows(out, settings)
 
     con = open_market(a.market_db, a.underlying)
+    leave_out_unfinished(a, con)                          # after run_settings: the record keeps --to as given
     data_dir = a.data_dir or os.path.dirname(os.path.abspath(a.market_db))
     if a.trades == "db" and a.tradelog:
         fail("--trades db reads blocks from the database; --tradelog files need --trades csv")
@@ -1477,7 +1505,7 @@ def main(argv=None):
     if (multi or a.center == "forward" or a.leg) and not use_quotes:
         fail("--mode multi, --center forward and --leg need option quotes in market.option_quote_minutes")
     if multi:
-        code = run_multi(a, con, out, compute=not a.check)
+        code = run_multi(a, con, out, settings, compute=not a.check)
         con.close()
         return code
     if not paths and not (a.trades == "db" and a.block) and not use_quotes:
