@@ -19,12 +19,14 @@ Measured on VALUE for SPXW: 0dte ~15 s and ~0.5 MB per day; chain ~4-8 M rows, 1
 by the server regularly).
 
 Requires: pip install thetadata polars   (API key in THETADATA_API_KEY or --key-file)
+The key file holds a line THETADATA_API_KEY=<key>, or nothing but the key; other lines are never sent.
 Example:  thetadata_dump.py --out ~/option-archive --root SPXW --mode 0dte --from 2020-01-01 --to 2026-10-16
 """
 import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -45,6 +47,19 @@ class Refused(Exception):
 
 def out_path(out, root, mode, day):
     return Path(out) / root / mode / str(day.year) / f"{day.isoformat()}.parquet"
+
+
+def read_key(path):
+    """The key from a THETADATA_API_KEY=<key> line, or from a file that holds only the key. Never guesses:
+    a wrong guess would send another secret to the server. The message does not show the content."""
+    lines = [x.strip() for x in Path(path).read_text(encoding="utf-8-sig").splitlines()]
+    lines = [x for x in lines if x and not x.startswith("#")]
+    named = [m[1] for m in (re.match(r"(?:export\s+)?THETADATA_API_KEY\s*=\s*(.*)", x) for x in lines) if m]
+    value = named[0] if named else lines[0] if len(lines) == 1 and "=" not in lines[0] else ""
+    m = re.fullmatch(r"""(["']?)([^\s"'#]+)\1(?:\s+#.*)?""", value)
+    if not m:
+        sys.exit(f"no usable key in {path}: it needs a line THETADATA_API_KEY=<key>, or nothing but the key")
+    return m[2]
 
 
 def exchange_today(now=None):
@@ -113,7 +128,7 @@ def main(argv=None):
     ap.add_argument("--mode", choices=["0dte", "chain"], default="0dte")
     ap.add_argument("--from", dest="frm", required=True)
     ap.add_argument("--to", required=True)
-    ap.add_argument("--key-file")
+    ap.add_argument("--key-file", help="file with a line THETADATA_API_KEY=<key>, or nothing but the key")
     ap.add_argument("--retry-empty", action="store_true", help="also fetch days again that are recorded without data or as partial")
     a = ap.parse_args(argv)
 
@@ -121,7 +136,7 @@ def main(argv=None):
     from thetadata import ThetaClient
     from thetadata.errors import NoDataFoundError
 
-    key = Path(a.key_file).read_text().strip().split("=", 1)[-1] if a.key_file else os.environ.get("THETADATA_API_KEY")
+    key = read_key(a.key_file) if a.key_file else os.environ.get("THETADATA_API_KEY")
     if not key:
         sys.exit("set THETADATA_API_KEY or pass --key-file")
     manifest = Path(a.out) / a.root / f"manifest_{a.mode}.jsonl"

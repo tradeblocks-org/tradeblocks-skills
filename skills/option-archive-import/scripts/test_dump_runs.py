@@ -140,3 +140,28 @@ def test_refused_0dte_day_fails_only_if_something_expires_that_day(dump):
     code, entries, files = dump(server, "0dte", MON, TUE)
     assert (code, files) == (1, {})
     assert {d: e["status"] for d, e in entries.items()} == {TUE: "no_data"}
+
+
+# ---- key file
+
+def key_sent(dump, tmp_path, text):
+    path = tmp_path / "key.txt"
+    path.write_text(text, encoding="utf-8")
+    server = Server({})
+    dump(server, "0dte", MON, MON, "--key-file", str(path))
+    return server.keys
+
+
+@pytest.mark.parametrize("text", [
+    "abc123", "abc123\n", "THETADATA_API_KEY=abc123", "THETADATA_API_KEY=abc123\nOTHER_SECRET=hunter2\n",
+    "# note\nOTHER_SECRET=hunter2\nexport THETADATA_API_KEY = 'abc123'\n", "\ufeffTHETADATA_API_KEY=\"abc123\"  # mine\r\n"])
+def test_only_the_key_is_read_from_the_key_file(dump, tmp_path, text):
+    assert key_sent(dump, tmp_path, text) == ["abc123"]
+
+
+@pytest.mark.parametrize("text", ["", "THETADATA_API_KEY=\n", "OTHER_SECRET=hunter2", "me@example.com\nhunter2\n"])
+def test_unclear_key_file_is_refused_without_showing_it(dump, tmp_path, text):
+    with pytest.raises(SystemExit) as stop:
+        key_sent(dump, tmp_path, text)
+    assert "THETADATA_API_KEY=" in str(stop.value)
+    assert "hunter2" not in str(stop.value) and "example.com" not in str(stop.value)
