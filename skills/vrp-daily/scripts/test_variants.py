@@ -151,7 +151,7 @@ class RealDataTest(unittest.TestCase):
         self.assertEqual(t["open"], [])
         self.assertIn("vrp_sum_var", t["close"])
         code, text = run_main(["--market-db", self.db, "--entry", "09:45", "--from", "2024-03-04", "--to", "2024-03-05",
-                               "--out", out, "--dataset", ds, "--sum-var", "--moments"])
+                               "--out", out, "--dataset", ds, "--sum-var", "--moments", "--force"])
         t = json.loads([x for x in text.splitlines() if x.startswith("timing:")][0][len("timing:"):])
         self.assertIn("q_var", t["open"])
         self.assertIn("iv_down_var", t["open"])

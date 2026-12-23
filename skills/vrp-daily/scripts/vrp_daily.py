@@ -34,7 +34,9 @@ IV sources (the script never fetches data):
 
 Inputs (read-only): --market-db (market.duckdb of the TradeBlocks data directory, tables market.spot
   and optionally market.option_quote_minutes), --block / --tradelog.
-Outputs: --out full CSV (one row per day), --dataset CSV for import_daily_dataset.
+Outputs: --out full CSV (one row per day), --dataset CSV for import_daily_dataset. The settings of a run are
+  recorded in <out>.settings.json. A rerun reuses the rows in --out only if every setting and source is the
+  recorded one; otherwise it stops (exit 2) and names the difference. --force recomputes and replaces the file.
 
 Modes:
   --check        preflight only: per day SPX minute bars and IV source; prints a summary and the list
@@ -47,6 +49,7 @@ Exit codes: 0 ok, 2 missing or unusable input, 3 preflight found gaps (nothing c
 """
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -1250,6 +1253,62 @@ def write_csv(path, fields, rows):
     os.replace(tmp, path)
 
 
+SETTINGS_FORMAT = 1       # raise this when a calculation rule changes, so that older rows are not reused
+
+
+def run_settings(a):
+    """Everything given on the command line that decides which rows --out holds and what is in them."""
+    multi = a.mode == "multi"
+    s = {"format": SETTINGS_FORMAT, "mode": a.mode, "entry": None if multi else a.entry,
+         "weight": a.weight if multi else None, "underlying": a.underlying, "date_from": a.date_from,
+         "date_to": a.date_to, "rate": a.rate, "wings": a.wings, "center": a.center, "rv_freq": a.rv_freq,
+         "trades": a.trades, "blocks": sorted(a.block), "tradelogs": sorted(map(os.path.abspath, a.tradelog)),
+         "market_db": os.path.abspath(a.market_db),
+         "data_dir": os.path.abspath(a.data_dir or os.path.dirname(os.path.abspath(a.market_db)))}
+    s.update({key: getattr(a, key) for key in EXTRA_FIELDS})
+    return s
+
+
+def settings_path(out):
+    return out + ".settings.json"
+
+
+def file_sha256(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def write_settings(out, settings):
+    """Record the settings next to --out, tied to its content by a hash. Written after the CSV: an interrupted
+    run leaves a record that does not match, which the next run refuses."""
+    tmp = settings_path(out) + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump({"settings": settings, "out_sha256": file_sha256(out)}, fh, indent=1)
+    os.replace(tmp, settings_path(out))
+
+
+def reusable_rows(out, settings):
+    """{date: row} of an earlier run with exactly these settings; {} without an earlier file. Stops when the
+    file in --out was, or may have been, computed with other settings."""
+    if not os.path.exists(out):
+        return {}
+    advice = "Nothing was computed or changed. Use another --out, or --force to recompute and replace the file."
+    try:
+        with open(settings_path(out)) as fh:
+            record = json.load(fh)
+        old, digest = dict(record["settings"]), record["out_sha256"]
+    except (OSError, ValueError, KeyError, TypeError):
+        fail(f"{out} exists, but its settings are not recorded in {settings_path(out)}. {advice}")
+    diff = [f"{k}: {old.get(k)} -> {settings.get(k)}" for k in sorted(set(old) | set(settings))
+            if old.get(k) != settings.get(k)]
+    if diff:
+        fail(f"{out} was computed with other settings ({'; '.join(diff)}). {advice}")
+    if file_sha256(out) != digest:
+        fail(f"{out} has changed since its settings were recorded. {advice}")
+    with open(out, newline="") as fh:
+        return {r["date"]: r for r in csv.DictReader(fh) if r.get("iv_mf")}
+
+
 def run_multi(a, con, out, compute=True):
     """Multi mode: the 26 entries of MULTI_ENTRIES per day, one row per entry (optional --per-entry) and a daily
     aggregate per column over the entries, weighted by tau (minutes to 16:00) or equal, needing at least
@@ -1321,6 +1380,7 @@ def run_multi(a, con, out, compute=True):
     if not compute:
         return EXIT_GAPS if short and not a.allow_gaps else 0
     write_csv(out, fields, rows)
+    write_settings(out, run_settings(a))
     if a.per_entry:
         write_csv(a.per_entry, [f for f in fields if f not in ("n_entries", "weight")], per_rows)
     if a.dataset:
@@ -1371,7 +1431,7 @@ def main(argv=None):
     ap.add_argument("--range-rv", dest="range_rv", action="store_true",
                     help="add rv_range (Parkinson, 1-minute high/low) and vrp_range")
     ap.add_argument("--ln", action="store_true", help="add lnvrp = ln(IV^2 / RV^2) for rv, rv_5m and rv_range")
-    ap.add_argument("--force", action="store_true", help="recompute days already in --out")
+    ap.add_argument("--force", action="store_true", help="recompute every day and replace --out, whatever settings it has")
     ap.add_argument("--check", action="store_true", help="preflight only")
     ap.add_argument("--json", action="store_true", help="preflight output as JSON")
     ap.add_argument("--allow-gaps", action="store_true", help="skip incomplete days instead of stopping (exit 3)")
@@ -1400,6 +1460,9 @@ def main(argv=None):
     if a.per_entry and not multi:
         fail("--per-entry is for --mode multi")
     out = a.out or ("vrp_daily_multi.csv" if multi else f"vrp_daily_{a.entry.replace(':', '')}.csv")
+
+    settings = run_settings(a)
+    existing = {} if multi or a.check or a.force else reusable_rows(out, settings)
 
     con = open_market(a.market_db, a.underlying)
     data_dir = a.data_dir or os.path.dirname(os.path.abspath(a.market_db))
@@ -1437,12 +1500,6 @@ def main(argv=None):
         return EXIT_GAPS
 
     fields = fields_for(a)
-    existing = {}
-    if os.path.exists(out) and not a.force:
-        with open(out, newline="") as fh:
-            rd = csv.DictReader(fh)
-            if set(fields) <= set(rd.fieldnames or []):          # a file without the requested columns is recomputed
-                existing = {r["date"]: r for r in rd if r.get("iv_mf")}
     todo = [d for d, r in days.items() if r["status"] == "ok" and d not in existing]
     ps1 = ps5 = {}
     hist = None
@@ -1473,6 +1530,7 @@ def main(argv=None):
     con.close()
     rows.sort(key=lambda r: r["date"])
     write_csv(out, fields, rows)
+    write_settings(out, settings)
     if a.dataset:
         write_csv(a.dataset, dataset_fields_for(a), [r for r in rows if r.get("iv") not in (None, "")])
         print("timing: " + json.dumps(timing_plan(dataset_fields_for(a), "single", a.entry)))
