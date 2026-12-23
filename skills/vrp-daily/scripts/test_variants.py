@@ -2,6 +2,7 @@
 
 Synthetic-number unit tests always run. The data tests need your own TradeBlocks parquet market data
 (VRP_TEST_DATA=<dir with spot/ and option_quote_minutes/>) and are skipped without it.
+Needs pandas as well as the script's own requirements (pip install duckdb numpy scipy pandas).
 Run: python3 -m unittest discover -s scripts"""
 import contextlib
 import io

@@ -1,7 +1,7 @@
 ---
 name: vrp-daily
 description: Computes the daily volatility risk premium (VRP) at a fixed entry time or over 26 entries per day - ATM straddle (IV, RV, VRP), model-free semivariance (down, up, total, also in variance form), BKM moment premia (varp, skewp, kurtp), leg VRP, range RV and log form, with tau or equal weighting - after a preflight that checks every input, and imports it as a TradeBlocks daily dataset with lookahead-safe timing. Use when IV, RV or VRP per day, downside or upside VRP, or moment premia are needed, e.g. to test a VRP entry filter.
-compatibility: Requires a TradeBlocks MCP server with daily datasets (import_daily_dataset) and read access to its data directory (market.duckdb), as with a local install. SPX minute bars in TradeBlocks; IV from option quotes in TradeBlocks (market.option_quote_minutes) or from Option Omega strangle and straddle blocks. Python 3.9+ with duckdb, numpy and scipy. The script never fetches data.
+compatibility: Requires a TradeBlocks MCP server with daily datasets (import_daily_dataset) and read access to its data directory (market.duckdb), as with a local install. SPX minute bars, and option quotes (market.option_quote_minutes) or Option Omega strangle and straddle blocks, already in TradeBlocks; getting them usually needs paid access. Python 3.9+ with duckdb, numpy and scipy (pandas for the tests). The script never fetches data.
 metadata:
   author: carsten
   version: "2.1.0"
@@ -14,7 +14,8 @@ Builds one row per trading day, at one entry time (single mode) or aggregated ov
 ## Prerequisites
 
 - TradeBlocks MCP server with `import_daily_dataset`; read access to its data directory (the script opens `market.duckdb` read-only).
-- `python3` with `duckdb numpy scipy` (`pip install duckdb numpy scipy`).
+- Data already in TradeBlocks, which usually needs paid access: SPX 1-minute bars (a market-data subscription) and, for IV, either 1-minute 0DTE option quotes (a subscription that includes option quotes) or Option Omega backtests (an Option Omega subscription). Tell the user which of these is missing before they start.
+- `python3` with `duckdb numpy scipy` (`pip install duckdb numpy scipy`). The tests in `scripts/` also need `pandas`.
 - The choices of step 1 (variants, mode, entry time, weighting), made by the user. In single mode the entry time is the only time used for IV and for the RV window; computation is always on the trading-time basis.
 
 ## Process

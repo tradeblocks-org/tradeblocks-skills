@@ -234,6 +234,17 @@ class ZeroBidRuleTest(DbCase):
         self.assertEqual(sorted(forward), [4970, 4990])
 
 
+class StatedRequirementsTest(unittest.TestCase):
+    def test_skill_states_paid_data_access_and_pandas(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "SKILL.md"), encoding="utf-8") as fh:
+            text = fh.read()
+        compatibility = next(x for x in text.splitlines() if x.startswith("compatibility:"))
+        prerequisites = text.split("## Prerequisites")[1].split("## Process")[0]
+        for part in (compatibility, prerequisites):
+            self.assertIn("paid", part)
+            self.assertIn("pandas", part)
+
+
 class SqlParityTest(DbCase):
     """SQL parts equal the plain-Python reference implementations."""
 
