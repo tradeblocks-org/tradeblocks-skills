@@ -359,9 +359,10 @@ def build_nodes(s, t, atm, puts, calls):
     return xs, [nodes[x] for x in xs], n_put, n_call, n_min
 
 
-def cboe_filter(book, put, s):
+def first_zero_bid_filter(book, put, s):
     """book: {strike: (bid, ask)} -> {strike: mid}. OTM only; walking outward from spot, the first
-    strike with a zero bid and everything beyond it is dropped (CBOE rule)."""
+    strike with a zero bid and everything beyond it is dropped. This is stricter than the CBOE rule, which stops
+    after two consecutive zero bids; forward_chains follows that rule."""
     side = sorted((k for k in book if (k < s if put else k > s)), reverse=put)
     out = {}
     for k in side:
@@ -519,7 +520,7 @@ def quote_table_ok(con):
 def quotes_to_input(rows, d, spot):
     """rows: [(ticker, bid, ask)] of one entry minute -> same dict as read_oo (source 'quotes'), or None.
     OCC tickers are parsed for expiry, right and strike; weekly (W) roots are preferred; the ATM node is the
-    strike nearest to spot with both bids > 0; wings are cleaned by cboe_filter (first zero bid stops)."""
+    strike nearest to spot with both bids > 0; wings are cleaned by first_zero_bid_filter."""
     yymmdd = datetime.strptime(d, "%Y-%m-%d").strftime("%y%m%d")
     parsed = []
     for tk, bid, ask in rows:
@@ -540,8 +541,8 @@ def quotes_to_input(rows, d, spot):
         if pb and pa and cb and ca and pb > 0 and cb > 0:
             atm = (k, 0.5 * (pb + pa), 0.5 * (cb + ca))
             break
-    return {"spot": spot, "atm": atm, "puts": cboe_filter(puts, True, spot),
-            "calls": cboe_filter(calls, False, spot)}
+    return {"spot": spot, "atm": atm, "puts": first_zero_bid_filter(puts, True, spot),
+            "calls": first_zero_bid_filter(calls, False, spot)}
 
 
 def read_quotes(con, underlying, d, entry, spot, t):

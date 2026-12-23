@@ -57,7 +57,7 @@ From 5-minute log returns `r` between the entry bar and 16:00 (aligned to the en
 
 ### Sources
 
-- `iv_source = quotes`: mid of bid and ask from `market.option_quote_minutes` at the entry minute, 0DTE contracts only, OTM only. Walking outward from spot, the first strike with a zero bid and every strike beyond it are dropped (CBOE rule). Spot is the entry bar's open.
+- `iv_source = quotes`: mid of bid and ask from `market.option_quote_minutes` at the entry minute, 0DTE contracts only, OTM only. Walking outward from spot, the first strike with a zero bid and every strike beyond it are dropped. This is stricter than the CBOE rule, which stops only after two consecutive zero bids, so a single zero bid can shorten a wing; `--center forward` follows the CBOE rule. Spot is the entry bar's open.
 - `iv_source = oo`: fills of the Option Omega strangle and straddle trades at the entry time, one node per leg; identical strikes from several blocks are averaged; spot is the median `Opening Price`. Backtest fills include its fill model, and far-OTM legs fill at the minimum tick (0.05), which flattens the far wings: `mintick_nodes` counts these. With quotes in TradeBlocks the quotes path is preferred.
 - `--trades db` reads the same legs with SQL from `trades.trade_data`; the table lacks `Opening Price`, so the spot is the entry-bar open (rounded to 0.01). On the 09:45 data 12 of 1085 days then differ in spot by 0.01 to 1.1 points (max effect: `iv` 0.017, `iv_mf` 0.007, `iv_down` 0.15 vol points); the default `--trades csv` reproduces the trade-log spot exactly.
 - `n_put_nodes`, `n_call_nodes`: OTM nodes used (the ATM node not counted).
@@ -75,7 +75,7 @@ Same quantities as the model-free columns, in variance units (annualized, not pe
 ## Centre and return frequency (`--center`, `--rv-freq`)
 
 - `--center spot` (default): smile and integrals centred on the entry-bar open (or the OO `Opening Price`), cleaning as under Sources.
-- `--center forward` (quotes only): centre = put-call parity forward `F = K + C - P` at the strike with the smallest `|C - P|` among strikes with both bids > 0 (mids). Quote cleaning: bids of 0 are dropped, and walking outward from the centre everything beyond two consecutive zero bids; ask >= bid required. The smile node at the centre strike is the mean of the put and call IV. `x = ln(K / F) / sqrt(T)`. The v1 columns (`spot`, `strike`, `put`, `call`, `straddle`, `iv`) then use the parity strike and the entry-bar open. Not available for OO blocks.
+- `--center forward` (quotes only): centre = put-call parity forward `F = K + C - P` at the strike with the smallest `|C - P|` among strikes with both bids > 0 (mids). Quote cleaning: bids of 0 are dropped, and walking outward from the centre everything beyond two consecutive zero bids (the CBOE rule); ask >= bid required. The smile node at the centre strike is the mean of the put and call IV. `x = ln(K / F) / sqrt(T)`. The v1 columns (`spot`, `strike`, `put`, `call`, `straddle`, `iv`) then use the parity strike and the entry-bar open. Not available for OO blocks.
 - `--rv-freq 5m` (default): `rv_down`, `rv_up` from 5-minute returns as above. `1m`: from 1-minute log returns entry -> 16:00 (`sum r^2 / T`), needs a complete 1-minute path; days with a gap get no value. The same frequency is used for `p_*` (moments). `rv` and `rv_5m` keep their own definitions.
 
 ## Moment premia (`--moments`)

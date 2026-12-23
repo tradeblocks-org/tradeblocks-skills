@@ -98,9 +98,9 @@ class ModelFreeTest(unittest.TestCase):
         self.assertAlmostEqual(q["down"] + q["up"], q["total"], places=12)
         self.assertAlmostEqual(q["total"], float((r ** 2).sum() / T), places=12)
 
-    def test_cboe_filter_drops_beyond_first_zero_bid(self):
+    def test_first_zero_bid_filter_drops_beyond_first_zero_bid(self):
         book = {4990: (1.0, 1.2), 4980: (0.5, 0.7), 4970: (0.0, 0.1), 4960: (0.3, 0.4), 5010: (2.0, 2.2)}
-        out = v.cboe_filter(book, True, 5000.0)
+        out = v.first_zero_bid_filter(book, True, 5000.0)
         self.assertEqual(sorted(out), [4980, 4990])
         self.assertAlmostEqual(out[4990], 1.1)
 
@@ -212,6 +212,26 @@ class QuotesVsOoTest(DbCase):
             self.assertAlmostEqual(float(rq[col]), float(ro[col]), delta=0.02, msg=col)
         self.assertGreater(float(rq["iv_mf"]), float(rq["iv"]) - 0.5)   # smile adds to the ATM level
         self.assertGreater(float(rq["iv_down"]), float(rq["iv_up"]))      # skew
+
+
+class ZeroBidRuleTest(DbCase):
+    """Spot mode stops at the first zero bid; forward mode follows the CBOE rule (two in a row)."""
+
+    def test_only_forward_mode_follows_the_cboe_rule(self):
+        # puts walking down from 5000: one zero bid at 4980, two in a row at 4960 and 4950
+        bids = {4990: 5.0, 4980: 0.0, 4970: 2.0, 4960: 0.0, 4950: 0.0, 4940: 1.0}
+        rows = [(f"SPXW240304P{k * 1000:08d}", b, b + 0.2) for k, b in bids.items()]
+        rows += [(f"SPXW240304{cp}05000000", 9.0, 9.2) for cp in "PC"] + [("SPXW240304C05010000", 5.0, 5.2)]
+        con = self.duckdb.connect()
+        con.execute("CREATE SCHEMA market")
+        con.execute("CREATE TABLE market.option_quote_minutes (underlying VARCHAR, ticker VARCHAR, date VARCHAR, "
+                    "time VARCHAR, bid DOUBLE, ask DOUBLE)")
+        con.executemany("INSERT INTO market.option_quote_minutes VALUES ('SPX', ?, '2024-03-04', '09:45', ?, ?)", rows)
+        spot = v.first_zero_bid_filter({k: (b, b + 0.2) for k, b in bids.items()}, True, 5000.0)
+        forward = v.forward_chains(con, "SPX", "2024-03-04", ["09:45"])["09:45"]["puts"]
+        con.close()
+        self.assertEqual(sorted(spot), [4990])
+        self.assertEqual(sorted(forward), [4970, 4990])
 
 
 class SqlParityTest(DbCase):

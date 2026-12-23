@@ -40,7 +40,7 @@ State in one short line the setup you will compute with: what the user named, an
 
 ### 2. Name the IV source
 
-1. **Option quotes in TradeBlocks.** `run_sql`: `SELECT COUNT(*) FROM market.option_quote_minutes WHERE underlying = 'SPX'`. If rows exist for the period, the script uses them (0DTE contracts at the entry minute, mid of bid and ask, OTM only, zero-bid strikes dropped as in the CBOE rule).
+1. **Option quotes in TradeBlocks.** `run_sql`: `SELECT COUNT(*) FROM market.option_quote_minutes WHERE underlying = 'SPX'`. If rows exist for the period, the script uses them (0DTE contracts at the entry minute, mid of bid and ask, OTM only; walking outward from spot, the first zero-bid strike and everything beyond it are dropped, which is stricter than the CBOE rule of two zero bids in a row; `--center forward` uses the CBOE rule).
 2. **Option Omega blocks.** Otherwise `list_blocks`: an ATM straddle block plus 0DTE short strangle blocks (one put and one call per trade, held to expiry) that include trades at the entry time. Use only blocks run with slippage 0 and commission 0, so the premiums are mid prices (the literature standard). Slippage belongs in strategy simulations, not in IV estimation; reject a block with slippage and name the reason. A good set is the straddle plus 40/30/25/20/16/10/7/5/3/2/1 delta strangles. Pass each with `--block <id>` (repeatable; the script reads `<data-dir>/<id>/tradelog.csv`) or `--tradelog <csv>`.
 3. **Neither:** the preflight says what is missing; see step 3. Quotes are used for a day when they give at least 4 put and 4 call nodes, else the blocks.
 
