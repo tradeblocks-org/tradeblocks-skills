@@ -13,12 +13,13 @@ whole day fails: it is not recorded, the exit code is 1 and the next run tries i
 an expiration but has no data for it, the day is saved as partial with the missing expirations in the
 manifest; the exit code is 1 and --retry-empty fetches the day again. ThetaData allows one session
 per account, so nothing else (e.g. a TradeBlocks ThetaData provider) may use the account while this runs.
+Check that your ThetaData licence allows you to keep the data, above all after the subscription ends.
 
 Measured on VALUE for SPXW: 0dte ~15 s and ~0.5 MB per day; chain ~4-8 M rows, 15-40 MB and
 ~4-5 minutes per day (one request per expiration; a single expiration='*' stream was reset
 by the server regularly).
 
-Requires: pip install thetadata polars   (API key in THETADATA_API_KEY or --key-file)
+Requires: Python 3.12+ and pip install thetadata polars   (API key in THETADATA_API_KEY or --key-file)
 The key file holds a line THETADATA_API_KEY=<key>, or nothing but the key; other lines are never sent.
 Example:  thetadata_dump.py --out ~/option-archive --root SPXW --mode 0dte --from 2020-01-01 --to 2026-10-16
 """

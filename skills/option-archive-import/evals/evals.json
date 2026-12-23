@@ -24,6 +24,7 @@
     "query": "My ThetaData subscription ends next month. How do I keep the option data?",
     "expected_behavior": [
       "Points to scripts/thetadata_dump.py to build a local archive (0dte or chain mode)",
+      "Asks the user to check that their data licence allows keeping the data after the subscription ends",
       "Warns that ThetaData allows one session per account while it runs",
       "Explains that import_option_archive can later load any slice of the archive without the provider"
     ]

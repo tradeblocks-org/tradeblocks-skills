@@ -165,3 +165,13 @@ def test_unclear_key_file_is_refused_without_showing_it(dump, tmp_path, text):
         key_sent(dump, tmp_path, text)
     assert "THETADATA_API_KEY=" in str(stop.value)
     assert "hunter2" not in str(stop.value) and "example.com" not in str(stop.value)
+
+
+# ---- what the skill tells the user
+
+def test_skill_states_python_version_and_data_licence():
+    text = open(SKILL, encoding="utf-8").read()
+    assert "Python 3.12+" in next(x for x in text.splitlines() if x.startswith("compatibility:"))
+    assert not re.search(r"Python 3\.(9|10|11)\b", text)
+    assert "licence" in next(x for x in text.splitlines() if x.startswith("description:"))
+    assert "licence" in text.split("## Building an archive")[1].split("## ")[0]
