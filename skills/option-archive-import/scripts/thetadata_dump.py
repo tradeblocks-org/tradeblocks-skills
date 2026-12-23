@@ -102,14 +102,19 @@ def listed_expirations(c, nde, root, day):
     return sorted({str(x)[:10] for x in contracts["expiration"].to_list()}) if contracts is not None else []
 
 
-def why_no_quotes(c, nde, root, day, mode):
-    """Status of a day without quotes. "closed" (exchange holiday) and "no_expiration" (0dte mode: contracts trade,
-    but none expires that day) are complete. Anything unclear is "no_data", which counts as a gap."""
+def exchange_closed(c, nde, day):
+    """True only if the server's calendar clearly says so."""
     try:
         schedule = retry(lambda: c.calendar_on_date(day), f"{day} calendar", nde)
     except Refused:
-        schedule = None
-    if schedule is not None and schedule["type"].to_list() == ["full_close"]:
+        return False
+    return schedule is not None and schedule["type"].to_list() == ["full_close"]
+
+
+def why_no_quotes(c, nde, root, day, mode):
+    """Status of a day without quotes. "closed" (exchange holiday) and "no_expiration" (0dte mode: contracts trade,
+    but none expires that day) are complete. Anything unclear is "no_data", which counts as a gap."""
+    if exchange_closed(c, nde, day):
         return "closed"
     if mode == "0dte":
         exps = listed_expirations(c, nde, root, day)
@@ -139,6 +144,8 @@ def fetch_day(c, pl, nde, root, day, mode):
             else:
                 missing.append(futs[f])
     if missing and not parts:
+        if exchange_closed(c, nde, day):
+            return None, []
         raise RuntimeError(f"{len(missing)} expiration(s) listed, but no data for any of them")
     return (pl.concat(parts, how="vertical_relaxed") if parts else None), sorted(missing)
 

@@ -142,6 +142,13 @@ def test_exchange_holiday_is_closed_not_empty(dump, mode):
     assert dump(server, mode, MON, MON, "--retry-empty")[1][MON]["status"] == "closed"      # not asked again
 
 
+def test_holiday_with_listed_but_empty_expirations_is_closed(dump):
+    server = Server({(MON, MON): 0, (MON, WED): 0})
+    server.schedule[MON] = "full_close"
+    code, entries, _ = dump(server, "chain", MON, MON)
+    assert (code, entries[MON]["status"]) == (0, "closed")
+
+
 @pytest.mark.parametrize("answer", ["open", "early_close", "something new", RuntimeError("INVALID_ARGUMENT"), NoData()])
 def test_only_a_clear_full_close_counts_as_closed(dump, answer):
     server = Server({})
