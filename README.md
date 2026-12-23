@@ -22,6 +22,8 @@ Guided workflows that chain TradeBlocks MCP tools together for common analysis t
 | `oo-capture` | Capture a saved OO backtest, saved portfolio or run as one verified TradeBlocks block with its marked daily curve (whole-book for a portfolio) |
 | `is-this-optimum-real` | Test an OO optimizer winner against a stable-region centre using separately verified scratch runs and a paired TradeBlocks comparison |
 | `is-this-filter-real` | Test an entry filter on a market or dataset field: plateau rule, selection-adjusted block permutation with Holm, per-year, single-day and out-of-sample checks, optional charts |
+| `vrp-daily` | Daily volatility risk premium of 0DTE options (ATM, model-free down/up, moment premia and more; single entry or 26 entries per day), imported as a daily dataset with lookahead-safe timing |
+| `option-archive-import` | Load 1-minute option quotes from a local Parquet day-file archive (e.g. a ThetaData dump) into TradeBlocks with `import_option_archive`, with dry run, resume and row checks; includes a ThetaData archive builder |
 
 ## Install
 

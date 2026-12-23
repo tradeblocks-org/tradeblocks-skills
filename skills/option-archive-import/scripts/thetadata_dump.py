@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Dump ThetaData 1-minute option quotes into a local Parquet archive, one file per root and day.
+
+  <out>/<ROOT>/0dte/<YYYY>/<YYYY-MM-DD>.parquet    --mode 0dte: only the expiration that expires that day
+  <out>/<ROOT>/chain/<YYYY>/<YYYY-MM-DD>.parquet   --mode chain: every expiration quoted that day
+
+Both modes work on a ThetaData VALUE subscription (bulk requests by expiration; single-contract
+requests need STANDARD). VALUE allows 2 concurrent requests, which are used inside one session.
+Resumable: <out>/<ROOT>/manifest_<mode>.jsonl lists finished days; the last line of a day counts. Today
+(New York) and later days are never fetched or recorded. A day without data is recorded as no_data, usually
+a holiday; --retry-empty asks for those days again. If a request for one expiration fails or is refused, the
+whole day fails: it is not recorded, the exit code is 1 and the next run tries it again. If the server lists
+an expiration but has no data for it, the day is saved as partial with the missing expirations in the
+manifest; the exit code is 1 and --retry-empty fetches the day again. ThetaData allows one session
+per account, so nothing else (e.g. a TradeBlocks ThetaData provider) may use the account while this runs.
+Check that your ThetaData licence allows you to keep the data, above all after the subscription ends.
+
+Measured on VALUE for SPXW: 0dte ~15 s and ~0.5 MB per day; chain ~4-8 M rows, 15-40 MB and
+~4-5 minutes per day (one request per expiration; a single expiration='*' stream was reset
+by the server regularly).
+
+Requires: Python 3.12+ and pip install thetadata polars   (API key in THETADATA_API_KEY or --key-file)
+The key file holds a line THETADATA_API_KEY=<key>, or nothing but the key; other lines are never sent.
+Example:  thetadata_dump.py --out ~/option-archive --root SPXW --mode 0dte --from 2020-01-01 --to 2026-10-16
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+
+def log(*a):
+    print(dt.datetime.now().strftime("%H:%M:%S"), *a, flush=True)
+
+
+class NoAccess(Exception):
+    pass
+
+
+class Refused(Exception):
+    """The server called the request invalid. That is not the same as having no data."""
+
+
+def out_path(out, root, mode, day):
+    return Path(out) / root / mode / str(day.year) / f"{day.isoformat()}.parquet"
+
+
+def read_key(path):
+    """The key from a THETADATA_API_KEY=<key> line, or from a file that holds only the key. Never guesses:
+    a wrong guess would send another secret to the server. The message does not show the content."""
+    lines = [x.strip() for x in Path(path).read_text(encoding="utf-8-sig").splitlines()]
+    lines = [x for x in lines if x and not x.startswith("#")]
+    named = [m[1] for m in (re.match(r"(?:export\s+)?THETADATA_API_KEY\s*=\s*(.*)", x) for x in lines) if m]
+    value = named[0] if named else lines[0] if len(lines) == 1 and "=" not in lines[0] else ""
+    m = re.fullmatch(r"""(["']?)([^\s"'#]+)\1(?:\s+#.*)?""", value)
+    if not m:
+        sys.exit(f"no usable key in {path}: it needs a line THETADATA_API_KEY=<key>, or nothing but the key")
+    return m[2]
+
+
+def exchange_today(now=None):
+    """Today's date in New York. UTC-5 all year: in summer the day changes at 01:00, never too early."""
+    return ((now or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(hours=5)).date()
+
+
+def weekdays(start, end):
+    d, days = start, []
+    while d <= end:
+        if d.weekday() < 5:
+            days.append(d)
+        d += dt.timedelta(days=1)
+    return days
+
+
+def retry(fn, label, no_data_error, tries=5):
+    for k in range(tries):
+        try:
+            return fn()
+        except no_data_error:
+            return None
+        except Exception as e:  # network or server hiccup
+            msg = str(e)
+            if "PERMISSION_DENIED" in msg:
+                raise NoAccess(msg[:300]) from None
+            if "INVALID_ARGUMENT" in msg:
+                raise Refused(f"{label}: {msg[:200]}") from None
+            log(f"  retry {k + 1} {label}: {type(e).__name__}: {msg[:150]}")
+            time.sleep(15 * (k + 1))
+    raise RuntimeError(f"giving up {label}")
+
+
+def fetch_day(c, pl, nde, root, day, mode):
+    """(quotes or None, listed expirations without data). Raises if any expiration could not be fetched."""
+    q = lambda exp: c.option_history_quote(root, expiration=exp, interval="1m", date=day, strike="*", right="both")
+
+    def expirations():
+        contracts = retry(lambda: c.option_list_contracts("quote", day, symbol=root), f"{root} {day} list", nde)
+        return sorted({str(x)[:10] for x in contracts["expiration"].to_list()}) if contracts is not None else []
+
+    if mode == "0dte":
+        try:
+            return retry(lambda: q(day), f"{root} {day}", nde), []
+        except Refused:
+            if day.isoformat() in expirations():
+                raise
+            return None, []  # nothing expires on this day
+    exps = expirations()
+    parts, missing = [], []
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        futs = {ex.submit(retry, lambda e=e: q(dt.date.fromisoformat(e)), f"{root} {day} exp {e}", nde): e for e in exps}
+        for f in as_completed(futs):
+            df = f.result()  # a give-up fails the whole day; it is retried on the next run
+            if df is not None and df.height:
+                parts.append(df)
+            else:
+                missing.append(futs[f])
+    if missing and not parts:
+        raise RuntimeError(f"{len(missing)} expiration(s) listed, but no data for any of them")
+    return (pl.concat(parts, how="vertical_relaxed") if parts else None), sorted(missing)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--root", default="SPXW")
+    ap.add_argument("--mode", choices=["0dte", "chain"], default="0dte")
+    ap.add_argument("--from", dest="frm", required=True)
+    ap.add_argument("--to", required=True)
+    ap.add_argument("--key-file", help="file with a line THETADATA_API_KEY=<key>, or nothing but the key")
+    ap.add_argument("--retry-empty", action="store_true", help="also fetch days again that are recorded without data or as partial")
+    a = ap.parse_args(argv)
+
+    import polars as pl
+    from thetadata import ThetaClient
+    from thetadata.errors import NoDataFoundError
+
+    key = read_key(a.key_file) if a.key_file else os.environ.get("THETADATA_API_KEY")
+    if not key:
+        sys.exit("set THETADATA_API_KEY or pass --key-file")
+    manifest = Path(a.out) / a.root / f"manifest_{a.mode}.jsonl"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    lines = manifest.read_text().splitlines() if manifest.exists() else []
+    have = {e["date"]: e for e in map(json.loads, filter(str.strip, lines))}  # the last entry of a day counts
+    done = {d for d, e in have.items() if not (a.retry_empty and e["status"] in ("no_data", "partial"))}
+    wanted = weekdays(dt.date.fromisoformat(a.frm), dt.date.fromisoformat(a.to))
+    today = exchange_today()
+    days = [d for d in wanted if d < today and d.isoformat() not in done]
+    if wanted and wanted[-1] >= today:
+        log(f"leaving out {today} and later: these days are not over yet; run again afterwards")
+    log(f"{len(days)} days to fetch ({a.root}, {a.mode})")
+    c = ThetaClient(api_key=key, dataframe_type="polars")
+    failed = empty = partial = 0
+    for i, day in enumerate(days, 1):
+        t0 = time.time()
+        try:
+            df, missing = fetch_day(c, pl, NoDataFoundError, a.root, day, a.mode)
+            rows, before = df.height if df is not None else 0, have.get(day.isoformat(), {}).get("rows", 0)
+            if rows < before:
+                raise RuntimeError(f"got {rows} rows, fewer than the {before} already saved; kept the saved file")
+        except NoAccess as e:
+            sys.exit(f"no access for {a.root} {day} on this subscription: {e}")
+        except Exception as e:
+            failed += 1
+            log(f"[{i}/{len(days)}] {day} FAILED {type(e).__name__}: {str(e)[:200]}")
+            continue
+        entry = {"date": day.isoformat(), "rows": rows, "status": "no_data", "fetch_s": round(time.time() - t0, 1)}
+        if missing:
+            entry["missing"] = missing
+        if rows:
+            p = out_path(a.out, a.root, a.mode, day)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_suffix(".tmp")
+            df.write_parquet(tmp, compression="zstd", compression_level=9, statistics=True)
+            os.replace(tmp, p)  # a retry never leaves a damaged file in place of a good one
+            entry.update(status="partial" if missing else "ok", bytes=p.stat().st_size,
+                         contracts=df.select(["expiration", "strike", "right"]).n_unique())
+        empty += entry["status"] == "no_data"
+        partial += entry["status"] == "partial"
+        with manifest.open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+        log(f"[{i}/{len(days)}] {day} {entry['status']} {entry['rows']:,} rows {entry['fetch_s']}s")
+    if empty:
+        log(f"{empty} day(s) without data; if they were not holidays, run again with --retry-empty")
+    if partial:
+        log(f"{partial} partial day(s): listed expirations without data, named in {manifest}; retry with --retry-empty")
+    log(f"done, {failed} failed day(s){' - re-run to retry' if failed else ''}")
+    return 1 if failed or partial else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
