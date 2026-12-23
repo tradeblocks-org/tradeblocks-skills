@@ -11,7 +11,8 @@ Resumable: <out>/<ROOT>/manifest_<mode>.jsonl lists finished days; the last line
 a holiday; --retry-empty asks for those days again. If a request for one expiration fails or is refused, the
 whole day fails: it is not recorded, the exit code is 1 and the next run tries it again. If the server lists
 an expiration but has no data for it, the day is saved as partial with the missing expirations in the
-manifest; the exit code is 1 and --retry-empty fetches the day again. ThetaData allows one session
+manifest; the exit code is 1 and --retry-empty fetches the day again. A retry adds to the saved file: for each
+expiration it keeps whichever version has more rows. ThetaData allows one session
 per account, so nothing else (e.g. a TradeBlocks ThetaData provider) may use the account while this runs.
 Check that your ThetaData licence allows you to keep the data, above all after the subscription ends.
 
@@ -124,6 +125,17 @@ def fetch_day(c, pl, nde, root, day, mode):
     return (pl.concat(parts, how="vertical_relaxed") if parts else None), sorted(missing)
 
 
+def keep_saved(pl, new, path):
+    """new plus what the saved day file has more of: per expiration the version with more rows wins."""
+    old, exp = pl.read_parquet(path), pl.col("expiration").cast(pl.String).str.slice(0, 10)
+    if new is None or not new.height:
+        return old
+    rows = lambda df: dict(df.group_by(exp.alias("exp")).len().iter_rows())
+    fetched = rows(new)
+    keep = [e for e, n in rows(old).items() if n > fetched.get(e, 0)]
+    return pl.concat([new.filter(~exp.is_in(keep)), old.filter(exp.is_in(keep))], how="vertical_relaxed")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
@@ -159,9 +171,12 @@ def main(argv=None):
         t0 = time.time()
         try:
             df, missing = fetch_day(c, pl, NoDataFoundError, a.root, day, a.mode)
-            rows, before = df.height if df is not None else 0, have.get(day.isoformat(), {}).get("rows", 0)
-            if rows < before:
-                raise RuntimeError(f"got {rows} rows, fewer than the {before} already saved; kept the saved file")
+            before, p = have.get(day.isoformat(), {}), out_path(a.out, a.root, a.mode, day)
+            if before.get("rows") and p.exists():
+                df = keep_saved(pl, df, p)
+                got = {str(x)[:10] for x in df["expiration"].unique().to_list()}
+                missing = sorted((set(missing) | set(before.get("missing", []))) - got)
+            rows = df.height if df is not None else 0
         except NoAccess as e:
             sys.exit(f"no access for {a.root} {day} on this subscription: {e}")
         except Exception as e:
@@ -172,7 +187,6 @@ def main(argv=None):
         if missing:
             entry["missing"] = missing
         if rows:
-            p = out_path(a.out, a.root, a.mode, day)
             p.parent.mkdir(parents=True, exist_ok=True)
             tmp = p.with_suffix(".tmp")
             df.write_parquet(tmp, compression="zstd", compression_level=9, statistics=True)

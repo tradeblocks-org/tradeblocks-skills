@@ -129,12 +129,29 @@ def test_day_whose_listed_expirations_are_all_empty_fails(dump):
     assert dump(Server({(MON, MON): 0, (MON, WED): 0}), "chain", MON, MON) == (1, {}, {})
 
 
-def test_retry_that_returns_less_keeps_the_earlier_file(dump):
+@pytest.mark.parametrize("monday, wednesday, saved, missing", [
+    (0, 10, {MON: 3, WED: 10}, []),        # the saved expiration is gone, the missing one is there: keep both
+    (1, 10, {MON: 3, WED: 10}, []),        # the saved expiration comes back shorter: keep the saved one
+    (5, 10, {MON: 5, WED: 10}, []),        # both are better: take both
+    (1, 0, {MON: 3}, [WED]),
+    (5, 0, {MON: 5}, [WED])])
+def test_retry_never_loses_a_saved_expiration(dump, tmp_path, monday, wednesday, saved, missing):
     server = Server({(MON, MON): 3, (MON, WED): 0})
     dump(server, "chain", MON, MON)
-    server.answers[(MON, MON)] = 1
+    server.answers.update({(MON, MON): monday, (MON, WED): wednesday})
+    code, entries, _ = dump(server, "chain", MON, MON, "--retry-empty")
+    df = pl.read_parquet(next(tmp_path.rglob("*.parquet")))
+    assert dict(df.group_by("expiration").len().iter_rows()) == saved
+    assert (entries[MON]["rows"], entries[MON].get("missing", [])) == (sum(saved.values()), missing)
+    assert (code, entries[MON]["status"]) == ((1, "partial") if missing else (0, "ok"))
+
+
+def test_expiration_no_longer_listed_stays_missing(dump):
+    server = Server({(MON, MON): 3, (MON, WED): 0})
+    dump(server, "chain", MON, MON)
+    del server.answers[(MON, WED)]
     code, entries, files = dump(server, "chain", MON, MON, "--retry-empty")
-    assert (code, entries[MON]["rows"], files) == (1, 3, {MON: 3})
+    assert (code, entries[MON]["status"], entries[MON]["missing"], files) == (1, "partial", [WED], {MON: 3})
 
 
 def test_refused_0dte_day_fails_only_if_something_expires_that_day(dump):
