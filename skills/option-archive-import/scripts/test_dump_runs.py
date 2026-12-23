@@ -125,6 +125,10 @@ def test_listed_expiration_without_data_makes_the_day_partial(dump):
     assert (code, entries[MON]["status"], files) == (0, "ok", {MON: 5})
 
 
+def test_day_whose_listed_expirations_are_all_empty_fails(dump):
+    assert dump(Server({(MON, MON): 0, (MON, WED): 0}), "chain", MON, MON) == (1, {}, {})
+
+
 def test_retry_that_returns_less_keeps_the_earlier_file(dump):
     server = Server({(MON, MON): 3, (MON, WED): 0})
     dump(server, "chain", MON, MON)

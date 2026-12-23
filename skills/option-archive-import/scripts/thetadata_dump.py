@@ -119,6 +119,8 @@ def fetch_day(c, pl, nde, root, day, mode):
                 parts.append(df)
             else:
                 missing.append(futs[f])
+    if missing and not parts:
+        raise RuntimeError(f"{len(missing)} expiration(s) listed, but no data for any of them")
     return (pl.concat(parts, how="vertical_relaxed") if parts else None), sorted(missing)
 
 
