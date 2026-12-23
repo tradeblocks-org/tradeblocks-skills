@@ -26,7 +26,7 @@ class Server:
     """answers[(day, expiration)] is a row count or an exception; a missing key means no data."""
 
     def __init__(self, answers):
-        self.answers, self.asked, self.keys = answers, [], []
+        self.answers, self.asked, self.keys, self.schedule = answers, [], [], {}
 
     def client(self, api_key, dataframe_type):
         self.keys.append(api_key)
@@ -37,6 +37,12 @@ class Server:
         if not exps:
             raise NoData()
         return pl.DataFrame({"expiration": exps})
+
+    def calendar_on_date(self, day):
+        answer = self.schedule.get(day.isoformat(), "open")
+        if isinstance(answer, Exception):
+            raise answer
+        return pl.DataFrame({"type": [answer], "open": [None], "close": [None]})
 
     def option_history_quote(self, root, expiration, interval, date, strike, right):
         key = (date.isoformat(), expiration.isoformat())
@@ -106,6 +112,50 @@ def test_empty_days_are_retried_on_request(dump):
     assert len(server.asked) == asked
 
 
+@pytest.mark.parametrize("mode", ["0dte", "chain"])
+def test_every_run_names_empty_days_until_they_are_filled(dump, capsys, mode):
+    server = Server({(MON, MON): 3})
+    for _ in range(2):                                        # the second run has nothing to fetch
+        assert dump(server, mode, MON, TUE)[0] == 1
+        last = capsys.readouterr().out.split("days to fetch")[1]
+        assert f"without data: {TUE}" in last and MON not in last.split("without data")[1]
+    assert dump(server, mode, MON, MON)[0] == 0               # only days in the requested range count
+    server.answers[(TUE, TUE)] = 2
+    assert dump(server, mode, MON, TUE, "--retry-empty")[0] == 0
+
+
+def test_every_run_names_partial_days(dump, capsys):
+    server = Server({(MON, MON): 3, (MON, WED): 0})
+    for _ in range(2):
+        assert dump(server, "chain", MON, MON)[0] == 1
+        assert f"partial: {MON}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", ["0dte", "chain"])
+def test_exchange_holiday_is_closed_not_empty(dump, mode):
+    server = Server({})
+    assert dump(server, mode, MON, MON)[0] == 1               # recorded as empty before
+    server.schedule[MON] = "full_close"
+    code, entries, _ = dump(server, mode, MON, MON, "--retry-empty")
+    assert (code, entries[MON]["status"]) == (0, "closed")
+    server.schedule[MON] = "open"
+    assert dump(server, mode, MON, MON, "--retry-empty")[1][MON]["status"] == "closed"      # not asked again
+
+
+@pytest.mark.parametrize("answer", ["open", "early_close", "something new", RuntimeError("INVALID_ARGUMENT"), NoData()])
+def test_only_a_clear_full_close_counts_as_closed(dump, answer):
+    server = Server({})
+    server.schedule[MON] = answer
+    code, entries, _ = dump(server, "0dte", MON, MON)
+    assert (code, entries[MON]["status"]) == (1, "no_data")
+
+
+def test_0dte_day_without_an_expiration_is_not_empty(dump):
+    server = Server({(TUE, WED): 3})
+    code, entries, _ = dump(server, "0dte", TUE, TUE)
+    assert (code, entries[TUE]["status"]) == (0, "no_expiration")
+
+
 # ---- expirations that fail
 
 def test_refused_expiration_fails_the_chain_day(dump):
@@ -160,7 +210,7 @@ def test_refused_0dte_day_fails_only_if_something_expires_that_day(dump):
     server.unlisted = {(TUE, TUE)}                            # Tuesday: contracts trade, none expires
     code, entries, files = dump(server, "0dte", MON, TUE)
     assert (code, files) == (1, {})
-    assert {d: e["status"] for d, e in entries.items()} == {TUE: "no_data"}
+    assert {d: e["status"] for d, e in entries.items()} == {TUE: "no_expiration"}
 
 
 # ---- key file
