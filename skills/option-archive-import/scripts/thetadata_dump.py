@@ -6,7 +6,9 @@
 
 Both modes work on a ThetaData VALUE subscription (bulk requests by expiration; single-contract
 requests need STANDARD). VALUE allows 2 concurrent requests, which are used inside one session.
-Resumable: <out>/<ROOT>/manifest_<mode>.jsonl lists finished days. ThetaData allows one session
+Resumable: <out>/<ROOT>/manifest_<mode>.jsonl lists finished days; the last line of a day counts. Today
+(New York) and later days are never fetched or recorded. A day without data is recorded as no_data, usually
+a holiday; --retry-empty asks for those days again. ThetaData allows one session
 per account, so nothing else (e.g. a TradeBlocks ThetaData provider) may use the account while this runs.
 
 Measured on VALUE for SPXW: 0dte ~15 s and ~0.5 MB per day; chain ~4-8 M rows, 15-40 MB and
@@ -36,6 +38,11 @@ class NoAccess(Exception):
 
 def out_path(out, root, mode, day):
     return Path(out) / root / mode / str(day.year) / f"{day.isoformat()}.parquet"
+
+
+def exchange_today(now=None):
+    """Today's date in New York. UTC-5 all year: in summer the day changes at 01:00, never too early."""
+    return ((now or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(hours=5)).date()
 
 
 def weekdays(start, end):
@@ -90,6 +97,7 @@ def main(argv=None):
     ap.add_argument("--from", dest="frm", required=True)
     ap.add_argument("--to", required=True)
     ap.add_argument("--key-file")
+    ap.add_argument("--retry-empty", action="store_true", help="also fetch days recorded without data again")
     a = ap.parse_args(argv)
 
     import polars as pl
@@ -101,11 +109,17 @@ def main(argv=None):
         sys.exit("set THETADATA_API_KEY or pass --key-file")
     manifest = Path(a.out) / a.root / f"manifest_{a.mode}.jsonl"
     manifest.parent.mkdir(parents=True, exist_ok=True)
-    have = {json.loads(l)["date"] for l in manifest.read_text().splitlines() if l.strip()} if manifest.exists() else set()
-    days = [d for d in weekdays(dt.date.fromisoformat(a.frm), dt.date.fromisoformat(a.to)) if d.isoformat() not in have]
+    lines = manifest.read_text().splitlines() if manifest.exists() else []
+    have = {e["date"]: e for e in map(json.loads, filter(str.strip, lines))}  # the last entry of a day counts
+    done = {d for d, e in have.items() if not (a.retry_empty and e["status"] == "no_data")}
+    wanted = weekdays(dt.date.fromisoformat(a.frm), dt.date.fromisoformat(a.to))
+    today = exchange_today()
+    days = [d for d in wanted if d < today and d.isoformat() not in done]
+    if wanted and wanted[-1] >= today:
+        log(f"leaving out {today} and later: these days are not over yet; run again afterwards")
     log(f"{len(days)} days to fetch ({a.root}, {a.mode})")
     c = ThetaClient(api_key=key, dataframe_type="polars")
-    failed = 0
+    failed = empty = 0
     for i, day in enumerate(days, 1):
         t0 = time.time()
         try:
@@ -123,9 +137,12 @@ def main(argv=None):
             df.write_parquet(p, compression="zstd", compression_level=9, statistics=True)
             entry.update(status="ok", rows=df.height, bytes=p.stat().st_size,
                          contracts=df.select(["expiration", "strike", "right"]).n_unique())
+        empty += entry["status"] == "no_data"
         with manifest.open("a") as f:
             f.write(json.dumps(entry) + "\n")
         log(f"[{i}/{len(days)}] {day} {entry['status']} {entry['rows']:,} rows {entry['fetch_s']}s")
+    if empty:
+        log(f"{empty} day(s) without data; if they were not holidays, run again with --retry-empty")
     log(f"done, {failed} failed day(s){' - re-run to retry' if failed else ''}")
     return 1 if failed else 0
 

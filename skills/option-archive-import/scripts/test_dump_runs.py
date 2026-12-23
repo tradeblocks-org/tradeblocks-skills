@@ -1,0 +1,106 @@
+"""Whole runs of thetadata_dump.py against a stand-in client: no network, no ThetaData account.
+
+Needs polars and pytest. Run: python -m pytest scripts/"""
+import datetime as dt
+import json
+import os
+import re
+import sys
+import types
+
+import pytest
+
+pl = pytest.importorskip("polars")
+sys.path.insert(0, os.path.dirname(__file__))
+import thetadata_dump as td  # noqa: E402
+
+MON, TUE, WED = "2025-03-10", "2025-03-11", "2025-03-12"
+SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "SKILL.md")
+
+
+class NoData(Exception):
+    pass
+
+
+class Server:
+    """answers[(day, expiration)] is a row count or an exception; a missing key means no data."""
+
+    def __init__(self, answers):
+        self.answers, self.asked, self.keys = answers, [], []
+
+    def client(self, api_key, dataframe_type):
+        self.keys.append(api_key)
+        return self
+
+    def option_list_contracts(self, kind, day, symbol):
+        exps = sorted(e for d, e in self.answers if d == day.isoformat() and (d, e) not in getattr(self, "unlisted", ()))
+        if not exps:
+            raise NoData()
+        return pl.DataFrame({"expiration": exps})
+
+    def option_history_quote(self, root, expiration, interval, date, strike, right):
+        key = (date.isoformat(), expiration.isoformat())
+        self.asked.append(key)
+        answer = self.answers.get(key, 0)
+        if isinstance(answer, Exception):
+            raise answer
+        if not answer:
+            raise NoData()
+        return pl.DataFrame({"expiration": [key[1]] * answer, "strike": [float(i) for i in range(answer)],
+                             "right": ["C"] * answer})
+
+
+@pytest.fixture
+def dump(tmp_path, monkeypatch):
+    """dump(server, mode, from, to, *options) -> (exit code, last manifest entry per day, day files)."""
+    monkeypatch.setenv("THETADATA_API_KEY", "env-key")
+    monkeypatch.setattr(td.time, "sleep", lambda s: None)
+    monkeypatch.setitem(sys.modules, "thetadata.errors", types.SimpleNamespace(NoDataFoundError=NoData))
+
+    def run(server, mode, frm, to, *options):
+        monkeypatch.setitem(sys.modules, "thetadata", types.SimpleNamespace(ThetaClient=server.client))
+        code = td.main(["--out", str(tmp_path), "--mode", mode, "--from", frm, "--to", to, *options])
+        manifest = tmp_path / "SPXW" / f"manifest_{mode}.jsonl"
+        lines = manifest.read_text().splitlines() if manifest.exists() else []
+        entries = {json.loads(x)["date"]: json.loads(x) for x in lines}
+        files = {p.stem: pl.read_parquet(p).height for p in tmp_path.rglob("*.parquet")}
+        return code, entries, files
+
+    return run
+
+
+# ---- days that are not over, and empty days
+
+def test_today_and_later_are_neither_fetched_nor_recorded(dump, monkeypatch):
+    monkeypatch.setattr(td, "exchange_today", lambda: dt.date.fromisoformat(TUE), raising=False)
+    server = Server({(d, d): 3 for d in (MON, TUE, WED)})
+    code, entries, files = dump(server, "0dte", MON, WED)
+    assert (code, list(entries), files) == (0, [MON], {MON: 3})
+    assert server.asked == [(MON, MON)]
+    monkeypatch.setattr(td, "exchange_today", lambda: dt.date(2025, 3, 13))
+    assert dump(server, "0dte", MON, WED)[2] == {MON: 3, TUE: 3, WED: 3}
+
+
+def test_future_days_leave_no_trace_with_the_real_clock(dump):
+    server = Server({})
+    assert dump(server, "0dte", "2099-01-01", "2099-01-05") == (0, {}, {})
+    assert server.asked == []
+
+
+def test_exchange_today_follows_new_york_not_the_local_clock():
+    at = lambda *a: td.exchange_today(dt.datetime(*a, tzinfo=dt.timezone.utc))
+    assert at(2025, 1, 15, 4, 59) == dt.date(2025, 1, 14)     # 23:59 in New York
+    assert at(2025, 1, 15, 5, 0) == dt.date(2025, 1, 15)
+    assert at(2025, 7, 15, 3, 59) == dt.date(2025, 7, 14)     # 23:59 in New York, summer time
+
+
+def test_empty_days_are_retried_on_request(dump):
+    server = Server({})
+    assert dump(server, "0dte", MON, MON)[1][MON]["status"] == "no_data"
+    server.answers[(MON, MON)] = 3
+    assert dump(server, "0dte", MON, MON)[2] == {}
+    code, entries, files = dump(server, "0dte", MON, MON, "--retry-empty")
+    assert (code, entries[MON]["status"], files) == (0, "ok", {MON: 3})
+    asked = len(server.asked)
+    dump(server, "0dte", MON, MON, "--retry-empty")           # the day now has data: nothing left to retry
+    assert len(server.asked) == asked
