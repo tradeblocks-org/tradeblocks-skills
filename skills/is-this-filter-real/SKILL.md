@@ -111,7 +111,7 @@ SELECT date_opened AS trough, eq - peak AS drawdown FROM m ORDER BY drawdown LIM
 
 The starting row (zero P&L, the day before the first trade) keeps a drawdown from the first day visible. The peak is the last date before the trough with `eq = peak`; if that is the starting row, the episode begins with the first trade and there is no range before it. Then run the candidate on `[start, peak−1]` and `[trough+1, end]`: drawdown and MAR are not additive, so report each range's change separately and say whether any of the drawdown cut remains outside the episode. A date range cannot drop a single day.
 
-Risk purpose: the single-day check passes if the objective Δ (e.g. Sharpe) stays at or above the minimum improvement in both ranges around the largest day; report the P&L part as well. Report Δ with and without each tested day and whether the filter removes it. If Δ without `r` is near zero or below half, the filter mostly avoids one day. For drawdown-based claims, name the episode the drawdown comes from.
+Risk purpose: the single-day check passes if the objective Δ (e.g. Sharpe) stays at or above the minimum improvement in both ranges around each tested day, `d` and `r` (a kept day also moves a ratio such as Sharpe, unlike `totalPl`); report the P&L part as well. Report Δ with and without each tested day and whether the filter removes it. If Δ without `r` is near zero or below half, the filter mostly avoids one day. For drawdown-based claims, name the episode the drawdown comes from.
 
 **7b. Per year.** `filter_curve` with `mode: <candidate direction>`, `thresholds: [candidate]`; `perYear` applies the full-sample threshold to each year (consistency, not independent evidence). Mark partial years and `lowSampleWarning` rows.
 
@@ -131,7 +131,7 @@ Fill one result object ([references/result-schema.md](references/result-schema.m
 | Plateau region of three or more thresholds, stable under the looser tolerance | PASS / WARN / FAIL |
 | Enough removed days (and kept trades) at the candidate | PASS / WARN |
 | Selection-adjusted p, Holm when several fields (default cut-offs 0.05 / 0.10, the conventional levels) | PASS / WARN / FAIL / not run |
-| Survives removing the largest day | PASS / FAIL |
+| Survives removing the tested single day (step 7a; edge: `r`, risk: `d` and `r`) | PASS / FAIL |
 | Positive in most full years; positive out of sample | PASS / WARN / FAIL |
 | `suggest_filters` agrees | PASS / WARN |
 
