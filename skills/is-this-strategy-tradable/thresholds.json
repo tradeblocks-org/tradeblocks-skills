@@ -1,0 +1,358 @@
+{
+  "version": "1.0.0",
+  "description": "Hurdles, defaults, budget and grade caps of steps 0-6: draft values, not calibrated on real strategies. Only this file is used; change values only here.",
+  "requires": {
+    "tools": {
+      "analyze_edge_decay": [],
+      "analyze_regime_performance": [
+        "ticker",
+        "segmentBy"
+      ],
+      "analyze_rolling_metrics": [],
+      "analyze_walk_forward_degradation": [],
+      "audit_fills": [
+        "underlying",
+        "quotePartitions",
+        "seed",
+        "random",
+        "worstDays",
+        "bestDays",
+        "tolerancePerShare",
+        "artifact"
+      ],
+      "drawdown_attribution": [
+        "episodeCount"
+      ],
+      "get_benchmark_alpha": [
+        "benchmark",
+        "riskFree",
+        "hac",
+        "capitalBasis",
+        "coverage"
+      ],
+      "get_block_info": [],
+      "get_correlation_matrix": [],
+      "get_greeks_attribution": [
+        "mode"
+      ],
+      "get_sharpe_inference": [
+        "trials",
+        "capitalBasis",
+        "grid",
+        "baseline",
+        "coverage",
+        "trialSharpeVariance"
+      ],
+      "import_csv": [
+        "csvPath",
+        "dailyLogPath",
+        "blockName"
+      ],
+      "marginal_contribution": [],
+      "portfolio_health_check": [],
+      "run_monte_carlo": [
+        "randomSeed",
+        "resampleMethod",
+        "initialCapital"
+      ],
+      "run_sql": [],
+      "what_if_scaling": []
+    },
+    "description": "A missing tool or option marks every item that needs it as not run; nothing is guessed."
+  },
+  "budget": {
+    "backtests": 3,
+    "optimizations": 3,
+    "optimumRealScratchRuns": 6,
+    "reason": "3 backtests and 3 optimizations per DD; the scratch runs of the optimum check count on their own line"
+  },
+  "steps": {
+    "0": {
+      "name": "Intake and start rule",
+      "defaults": {
+        "vendorTrials": 100,
+        "plateauTolerance": [
+          0.25,
+          0.5
+        ]
+      },
+      "trackRecordTypes": [
+        "audited",
+        "paper-independent",
+        "paper-vendor",
+        "self-reported",
+        "backtest-only",
+        "unknown"
+      ],
+      "deviationTouchesRule": {
+        "checks": [
+          "C1",
+          "C2",
+          "C3"
+        ],
+        "assumedCoreFields": true
+      },
+      "reason": "vendor trials unknown -> 100, marked assumed; a C1-C3 cap or an assumed core field touches the tested rule, a C4-C9 cap does not (the DD tests those itself)"
+    },
+    "1": {
+      "name": "Edge survives selection",
+      "rules": [
+        {
+          "metric": "psrExcess",
+          "op": "<",
+          "value": 0.95,
+          "outcome": "reject",
+          "unit": "probability"
+        },
+        {
+          "metric": "dsrExcessAtHurdle",
+          "op": "<=",
+          "value": 0.95,
+          "outcome": "reject",
+          "unit": "probability"
+        },
+        {
+          "metric": "psrRaw",
+          "op": "<",
+          "value": 0.95,
+          "outcome": "report",
+          "unit": "probability"
+        },
+        {
+          "metric": "psrExcess",
+          "op": "<=",
+          "value": 0.997,
+          "outcome": "report",
+          "unit": "probability (p 0.003)"
+        }
+      ],
+      "reason": "p 0.05 decides: PSR of the excess over naive, and its DSR at the hurdle N; p 0.003 (PSR <= 0.997) is reported only. The DSR is on the excess, never on the raw series. The paired test is the triage's C4. The naive/index line appears only when the PSR of the excess fails; a DSR-only failure reads 'not distinguishable from selection luck at N trials'"
+    },
+    "2": {
+      "name": "Plateau at the vendor cell",
+      "labels": {
+        "stable": "plateau",
+        "cliff": "spike",
+        "fewCells": "spike",
+        "tied": "spike",
+        "boundary": "boundary",
+        "flat": "flat",
+        "slope": "slope"
+      },
+      "rules": [
+        {
+          "metric": "vendorCellLabel",
+          "op": "!=",
+          "value": "plateau",
+          "outcome": "reject",
+          "unit": "label"
+        }
+      ],
+      "reason": "no plateau at the vendor cell -> reject. stable only when the vendor cell lies inside the stable region and at least one grid step from both edges, else slope. The stable region is the connected run of cells around the axis's best cell whose Sharpe is at least (1 - tolerance) of that best; the grade sets it from the saved per-cell Sharpe and reports the verdict at the plan tolerance and at its neighbours in step 0 plateauTolerance, naming a flip"
+    },
+    "3": {
+      "name": "Cost grid and fills",
+      "fillAudit": {
+        "random": 30,
+        "seed": 42,
+        "worstDays": 10,
+        "bestDays": 10,
+        "quotePartitions": {},
+        "tolerancePerShare": 0.05,
+        "artifact": {
+          "widthOverMid": 0.5,
+          "midJump": 0.2,
+          "description": "a fill is flagged as a quote artifact when, at its fill minute, any leg's quote width (ask - bid) exceeds widthOverMid of that leg's own mid, or a leg's mid moved more than midJump (relative, either way) against the minute before, or a leg's bid/ask is zero or crossed; a net fill is checked leg by leg; reported; their trades' share of the net P/L caps the grade (step 6 fillArtifacts)"
+        },
+        "quotePartitionsNote": "only when an underlying's quotes are stored under other partition names: {\"<underlying>\": [\"<partition>\", ...]}; else its own name"
+      },
+      "reason": "the cost grid and its net P/L come from the triage's runs, no new run; the audit draws its sample only from trades inside the quote range and reports the share outside as not checked; besides the random trades it takes every trade of the worst and the best closing days"
+    },
+    "4": {
+      "name": "Robustness",
+      "summaries": {
+        "alpha": {
+          "tool": "get_benchmark_alpha",
+          "fields": {
+            "observations": "observations",
+            "alphaAnnualized": "alphaAnnualized",
+            "alphaUsdPerDay": "alphaUsdPerDay",
+            "alphaT": "alpha.t",
+            "alphaP": "alpha.p",
+            "beta": "beta.estimate",
+            "rSquared": "rSquared",
+            "window": "window"
+          },
+          "window": true
+        },
+        "walkForwardDegradation": {
+          "tool": "analyze_walk_forward_degradation",
+          "fields": {
+            "sufficientPeriods": "dataQuality.sufficientPeriods",
+            "totalPeriods": "dataQuality.totalPeriods",
+            "sharpeEfficiencySlope": "efficiencyTrends.sharpe.slope",
+            "sharpeEfficiencySlopeP": "efficiencyTrends.sharpe.pValue",
+            "recentVsHistoricalSharpeDelta": "recentVsHistorical.delta.sharpe"
+          }
+        },
+        "monteCarlo": {
+          "tool": "run_monte_carlo",
+          "fields": {
+            "randomSeed": "parameters.randomSeed",
+            "numSimulations": "parameters.numSimulations",
+            "probabilityOfProfit": "statistics.probabilityOfProfit",
+            "medianAnnualizedReturn": "statistics.medianAnnualizedReturn",
+            "medianMaxDrawdown": "statistics.medianMaxDrawdown",
+            "p5TotalReturn": "statistics.valueAtRisk.p5",
+            "resampleMethod": "parameters.resampleMethod",
+            "initialCapital": "parameters.initialCapital"
+          }
+        },
+        "edgeDecay": {
+          "tool": "analyze_edge_decay",
+          "fields": {
+            "compositeDecayScore": "summary.compositeDecayScore",
+            "recentSharpe": "summary.recentSharpe",
+            "historicalSharpe": "summary.historicalSharpe",
+            "recentWinRate": "summary.recentWinRate",
+            "historicalWinRate": "summary.historicalWinRate",
+            "structuralFlagCount": "summary.structuralFlagCount"
+          }
+        },
+        "rollingMetrics": {
+          "tool": "analyze_rolling_metrics",
+          "fields": {
+            "windowSize": "windowSize",
+            "structuralFlagCount": "recentVsHistorical.structuralFlags (count)",
+            "sufficientForRolling": "dataQuality.sufficientForRolling"
+          }
+        },
+        "regime": {
+          "tool": "analyze_regime_performance",
+          "fields": {
+            "segmentBy": "segmentBy",
+            "tradesTotal": "tradesTotal",
+            "tradesMatched": "tradesMatched",
+            "segments": "segments as [{segmentValue, tradeCount, winRate, avgPl}]",
+            "window": "the bar window of references/dd.md step 4 (first to last session with an underlying daily bar inside the record)"
+          },
+          "window": true
+        },
+        "drawdown": {
+          "tool": "drawdown_attribution",
+          "fields": {
+            "peakDate": "drawdownPeriod.peakDate",
+            "troughDate": "drawdownPeriod.troughDate",
+            "maxDrawdown": "drawdownPeriod.maxDrawdown",
+            "maxDrawdownPct": "drawdownPeriod.maxDrawdownPct",
+            "durationDays": "drawdownPeriod.durationDays"
+          }
+        },
+        "greeks": {
+          "tool": "get_greeks_attribution",
+          "fields": {
+            "tradesDecomposed": "trades_decomposed",
+            "tradesTotal": "trades_total",
+            "totalPnl": "total_pnl",
+            "executionEdge": "execution_edge",
+            "attribution": "attribution as [{factor, pnl}]",
+            "precision": "precision"
+          }
+        }
+      },
+      "units": {
+        "monteCarlo": {
+          "probabilityOfProfit": "fraction",
+          "medianAnnualizedReturn": "fraction",
+          "medianMaxDrawdown": "fraction",
+          "p5TotalReturn": "fraction"
+        },
+        "drawdown": {
+          "maxDrawdownPct": "percent"
+        },
+        "alpha": {
+          "alphaAnnualized": "fraction"
+        },
+        "description": "the scale each tool answers in (fraction = 0.05 for 5 %, percent = 5 for 5 %): the report shows these fields in percent on one scale"
+      },
+      "reason": "answers are saved as compact summaries with these fields only: whole answers are hundreds of KB. The grade refuses an extra field; a missing one is no refusal, the summaries decide no rule. Alpha and regime run on the window with underlying daily bars; the rest of the record is listed not run",
+      "monteCarlo": {
+        "resampleMethod": "marked-daily",
+        "description": "run_monte_carlo resamples the role block's marked daily log (resampleMethod marked-daily: daily-log P/L over the prior day's net liquidity, stationary blocks; the tool has no fixed-capital return) from initialCapital = the step-1 capital; the grade refuses another basis and the report states it"
+      },
+      "greeks": {
+        "minDecomposedShare": 0.5,
+        "description": "the report names the share of trades the Greeks attribution decomposed; below this share the attribution is listed not run"
+      }
+    },
+    "6": {
+      "name": "Grade and verdict",
+      "caps": [
+        {
+          "id": "noStressPeriod",
+          "metric": "stressPeriodsInRecord",
+          "op": "<",
+          "value": 1,
+          "max": "B",
+          "unit": "periods",
+          "step": 4,
+          "unknown": "the triage's C6 was not run"
+        },
+        {
+          "id": "fillArtifacts",
+          "metric": "fillArtifactPlShare",
+          "op": ">=",
+          "value": 0.1,
+          "max": "C",
+          "unit": "gross share: the flagged trades' |P/L| summed over the realistic run's net P/L",
+          "step": 3,
+          "unknown": "flagged fill artifacts, but the triage has no positive net P/L of the realistic run to weigh them"
+        },
+        {
+          "id": "trackRecord",
+          "types": [
+            "paper-vendor",
+            "self-reported",
+            "backtest-only",
+            "unknown"
+          ],
+          "max": "C"
+        },
+        {
+          "id": "triageDeviation",
+          "max": "C",
+          "reason": "a triage deviation that touches the tested rule"
+        },
+        {
+          "id": "reject",
+          "max": "C"
+        }
+      ],
+      "verdicts": {
+        "A": {
+          "verdict": "Buy",
+          "outcome": "tradable"
+        },
+        "B": {
+          "verdict": "Conditional",
+          "outcome": "incubating"
+        },
+        "C": {
+          "verdict": "Watch",
+          "outcome": "incubating"
+        },
+        "reject": {
+          "verdict": "Reject",
+          "outcome": "reject"
+        }
+      },
+      "reason": "any step 1 or 2 reject -> Reject, grade at most C. A and B need an audited or paper-independent record. A also needs: out-of-sample observations >= MinTRL of the excess, the triage's C4 passed, DSR of the cost_2x excess > 0.95 at N, a plateau verdict on every plan axis, and a fill audit that checked trades",
+      "forward": {
+        "metric": "psrExcess",
+        "sessions": "minTrl",
+        "ledger": "forward-ledger.jsonl",
+        "description": "incubating (grade B or C): the pre-registered forward hurdle is the step-1 PSR rule on the excess over naive of the forward record, judged after the excess's MinTRL sessions; the forward ledger is this file in the DD folder"
+      }
+    }
+  }
+}

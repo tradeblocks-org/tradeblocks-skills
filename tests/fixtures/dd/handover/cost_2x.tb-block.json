@@ -1,0 +1,12 @@
+{
+  "blockId": "syn-cost_2x",
+  "tradeCount": 300,
+  "dailyLogCount": 1510,
+  "strategies": [
+    "SYN author slip2x"
+  ],
+  "dateRange": {
+    "start": "2019-01-04",
+    "end": "2024-12-27"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "blockId": "dd-synthetic-block",
+  "strategies": [
+    {
+      "name": "SYN author",
+      "trades": 300
+    },
+    {
+      "name": "SYN author base-costs",
+      "trades": 300
+    },
+    {
+      "name": "SYN author naive",
+      "trades": 300
+    },
+    {
+      "name": "SYN author slip2x",
+      "trades": 300
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "blockId": "syn-naive",
+  "tradeCount": 300,
+  "dailyLogCount": 1510,
+  "strategies": [
+    "SYN author naive"
+  ],
+  "dateRange": {
+    "start": "2019-01-04",
+    "end": "2024-12-27"
+  }
+}

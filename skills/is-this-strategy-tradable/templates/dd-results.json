@@ -1,0 +1,15 @@
+{
+  "ddPlanSha256": "<written by dd-run-request.mjs results: the sha256 of the frozen dd-plan.json>",
+  "openedAt": "<written by dd-run-request.mjs results>",
+  "step1": {
+    "raw": null,
+    "excess": null,
+    "excessCost2x": null,
+    "oosObservations": null
+  },
+  "step2": { "plateau": [], "filters": [] },
+  "step3": { "fillAudit": null },
+  "step4": { "alpha": null, "walkForwardDegradation": null, "monteCarlo": null, "edgeDecay": null, "rollingMetrics": null, "regime": null, "drawdown": null, "greeks": null },
+  "step5": null,
+  "notRun": []
+}

@@ -1,0 +1,296 @@
+{
+  "schemaVersion": "lambo-handover/1",
+  "skill": {
+    "name": "is-this-backtest-lambo-or-lada",
+    "version": "1.2.0",
+    "thresholdsSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "tradeblocks": "0.0.0-synthetic"
+  },
+  "source": {
+    "ref": "synthetic DD test case",
+    "built_from": "description",
+    "description": "SPX 30 DTE put credit spread, 16 delta short, 25 points wide, every Wednesday 10:30 ET, take profit 50 %."
+  },
+  "ruleSheet": {
+    "underlying": {
+      "value": "SPX",
+      "status": "stated",
+      "quote": "SPX"
+    },
+    "structure": {
+      "value": "put credit spread",
+      "status": "stated",
+      "quote": "put credit spread"
+    },
+    "legs": {
+      "value": "short put 16 delta, 25 wide",
+      "status": "stated",
+      "quote": "short put 16 delta, 25 wide"
+    },
+    "dte": {
+      "value": "30",
+      "status": "stated",
+      "quote": "30"
+    },
+    "entry_time": {
+      "value": "10:30 ET",
+      "status": "stated",
+      "quote": "10:30 ET"
+    },
+    "days_traded": {
+      "value": "Wednesday",
+      "status": "stated",
+      "quote": "Wednesday"
+    },
+    "stop": {
+      "value": "none",
+      "status": "stated",
+      "quote": "none"
+    },
+    "exit": {
+      "value": "take profit 50 %",
+      "status": "stated",
+      "quote": "take profit 50 %"
+    },
+    "date_range": {
+      "value": "2019-01-02 to 2024-12-31",
+      "status": "stated",
+      "quote": "2019-01-02 to 2024-12-31"
+    },
+    "entry_filters": {
+      "value": "none",
+      "status": "stated",
+      "quote": "none"
+    },
+    "reentry": {
+      "value": "none",
+      "status": "assumed",
+      "quote": "none"
+    },
+    "sizing": {
+      "value": "1 contract",
+      "status": "stated",
+      "quote": "1 contract"
+    },
+    "fills": {
+      "value": "not stated",
+      "status": "assumed",
+      "quote": "not stated"
+    },
+    "stop_mode": {
+      "value": "n/a",
+      "status": "n/a",
+      "quote": ""
+    }
+  },
+  "block": "dd-synthetic-block",
+  "runs": {
+    "author": {
+      "label": "SYN author",
+      "captureId": "00000000-0000-4000-8000-000000000001",
+      "settingsFile": "author.settings.json",
+      "savedBacktestId": null,
+      "runId": "synthetic-run-1",
+      "rangeStart": "2019-01-02",
+      "rangeEnd": "2024-12-31",
+      "realistic": false,
+      "slot": false
+    },
+    "author_base": {
+      "label": "SYN author base-costs",
+      "captureId": "00000000-0000-4000-8000-000000000002",
+      "settingsFile": "author_base.settings.json",
+      "savedBacktestId": null,
+      "runId": "synthetic-run-2",
+      "rangeStart": "2019-01-02",
+      "rangeEnd": "2024-12-31",
+      "realistic": true,
+      "slot": false
+    },
+    "naive": {
+      "label": "SYN author naive",
+      "captureId": "00000000-0000-4000-8000-000000000003",
+      "settingsFile": "naive.settings.json",
+      "savedBacktestId": null,
+      "runId": "synthetic-run-3",
+      "rangeStart": "2019-01-02",
+      "rangeEnd": "2024-12-31",
+      "realistic": false,
+      "slot": false
+    },
+    "cost_2x": {
+      "label": "SYN author slip2x",
+      "captureId": "00000000-0000-4000-8000-000000000004",
+      "settingsFile": "cost_2x.settings.json",
+      "savedBacktestId": null,
+      "runId": "synthetic-run-4",
+      "rangeStart": "2019-01-02",
+      "rangeEnd": "2024-12-31",
+      "realistic": false,
+      "slot": false
+    }
+  },
+  "costs": {
+    "base": "example",
+    "cost2x": "example x2 slippage",
+    "values": {
+      "base": {
+        "entrySlippage": 0.1,
+        "exitSlippage": 0.05,
+        "stopLossSlippage": 0.2,
+        "openingFees": 1.6,
+        "closingFees": 1.6
+      },
+      "cost2x": {
+        "entrySlippage": 0.2,
+        "exitSlippage": 0.1,
+        "stopLossSlippage": 0.4,
+        "openingFees": 1.6,
+        "closingFees": 1.6
+      }
+    },
+    "example": true
+  },
+  "checks": {
+    "C1": {
+      "metrics": {
+        "assumedCoreFields": 0,
+        "assumedCore": []
+      },
+      "threshold": [],
+      "outcome": "pass",
+      "counted": true
+    },
+    "C2": {
+      "metrics": {
+        "entries": 300,
+        "months": 72,
+        "distinctContractCounts": 1
+      },
+      "threshold": [],
+      "outcome": "pass",
+      "counted": true
+    },
+    "C3": {
+      "metrics": {
+        "maxYearDteMismatchShare": 0,
+        "missingRuleDayShare": 0,
+        "sparseTradeShare": 0
+      },
+      "threshold": [],
+      "outcome": "pass",
+      "counted": true
+    },
+    "C4": {
+      "metrics": {
+        "point": 6,
+        "ciLow": 2,
+        "ciHigh": 10
+      },
+      "threshold": [],
+      "outcome": "pass",
+      "counted": true
+    },
+    "C5": {
+      "metrics": {
+        "plWithoutBest5": 9000,
+        "best10Share": 0.12,
+        "positiveYearShare": 0.83
+      },
+      "threshold": [],
+      "outcome": "pass",
+      "counted": true
+    },
+    "C6": {
+      "metrics": {
+        "stressPeriodsInRecord": 3,
+        "worstStressLossInAvgMonths": 2
+      },
+      "threshold": [],
+      "outcome": "pass",
+      "counted": true
+    },
+    "C7": {
+      "metrics": {
+        "cost2xPl": 8000,
+        "cost2xKeepShare": 0.8
+      },
+      "threshold": [],
+      "outcome": "pass",
+      "counted": true
+    },
+    "C8": {
+      "metrics": {
+        "laterStarts": 9,
+        "minLaterStartPl": 5000
+      },
+      "threshold": [],
+      "outcome": "pass",
+      "counted": true
+    },
+    "C9": {
+      "metrics": null,
+      "threshold": [],
+      "outcome": "n/a",
+      "counted": true
+    }
+  },
+  "verdict": {
+    "value": "continue",
+    "gateFailed": false,
+    "stoppedAt": null,
+    "failing": [],
+    "capping": [],
+    "naiveHint": false
+  },
+  "deviations": {
+    "capReasons": [],
+    "assumedCoreFields": [],
+    "notRun": [],
+    "c3FlaggedYears": [],
+    "exitMix": {
+      "status": "same"
+    },
+    "authorWithoutIntraMinute": false,
+    "exampleCosts": true
+  },
+  "vendorNumbers": {
+    "trades": {
+      "stated": 300,
+      "quote": "300 trades",
+      "authorRun": 300
+    },
+    "winRate": {
+      "stated": 0.8,
+      "quote": "80 % winners",
+      "authorRun": 0.79
+    },
+    "netPl": {
+      "stated": null,
+      "quote": null,
+      "authorRun": 10000
+    },
+    "dateRange": {
+      "stated": null,
+      "quote": null,
+      "authorRun": "2019-01-02 to 2024-12-31"
+    }
+  },
+  "returnBasis": {
+    "startingFunds": 100000,
+    "allocationPercentage": 0,
+    "maxContractsPerTrade": 1,
+    "ignoreMarginRequirements": true,
+    "startingFundsAssumed": true
+  },
+  "notTested": [],
+  "files": [
+    "author.settings.json",
+    "author_base.settings.json",
+    "naive.settings.json",
+    "cost_2x.settings.json",
+    "check-results.json",
+    "rule-sheet.json"
+  ],
+  "createdAt": "2026-01-01T00:00:00Z"
+}
