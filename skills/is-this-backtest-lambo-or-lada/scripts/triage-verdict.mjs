@@ -533,8 +533,8 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
   }
   // Gate: a C4 reject stops the triage; later checks are logged, not counted.
   const gateFailed = stoppedAt === null && rows.C4.outcome === "reject";
-  // The gate's hint (trade the naive version) only when that version made money.
-  if (gateFailed && netPl.naive > 0) rows.C4.hint = `the naive version made ${fmt(netPl.naive, "USD")}; trade it instead of this strategy.`;
+  // The gate's hint (the naive version was no worse) only when that version made money.
+  if (gateFailed && netPl.naive > 0) rows.C4.hint = `the naive version made ${fmt(netPl.naive, "USD")}; this strategy did not beat it.`;
   if (gateFailed) {
     for (const id of ORDER.slice(ORDER.indexOf("C4") + 1))
       rows[id].afterGate = true;
@@ -640,6 +640,8 @@ function returnBasis(rb) {
     "all checks use dollars per trade at fixed size, so Option Omega's percentage figures depend on that basis.";
 }
 
+const NOT_ADVICE = "Not advice: this rates evidence from past data. It is no recommendation to buy, sell or hold anything; the decision is yours.";
+
 /** Phone-readable summary. */
 export function summary(report, thresholds) {
   const lines = [];
@@ -651,6 +653,7 @@ export function summary(report, thresholds) {
   );
   const icon = { green: "🟢", yellow: "🟡", red: "🔴" }[report.light];
   lines.push(`${icon} Verdict: ${report.verdict.toUpperCase()}`);
+  lines.push(NOT_ADVICE);
   if (report.stoppedAt === "C3") {
     // Flagged years holding most trades are a listing limit, not rules to fix.
     const sparse = report.checks.C3.triggered.every((t) => t.metric === "sparseTradeShare");

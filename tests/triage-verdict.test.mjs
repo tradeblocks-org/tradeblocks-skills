@@ -735,12 +735,13 @@ test("C5 best10ShareOfTotal null (total not positive) prints n/a with the reason
   assert.match(text, /^C5 .*best10Share n\/a \(total not positive, counted above the cap\) \(cap if > 50\.0 %\)/m);
 });
 
-test("the gate's hint to trade the naive version only when the gate rejects and the naive run made money", () => {
+test("the gate's hint on the naive version only when the gate rejects and the naive run made money", () => {
   const gate = (naive) => a3Results((r) => { Object.assign(r.checks.C4.metrics, { point: -3, ciLow: -30, ciHigh: 20 }); r.netPl.naive = naive; });
   const won = gate(1234.5);
   assert.equal(won.report.gateFailed, true);
-  assert.match(won.summary, /^C4 .*\n {2}Hint: the naive version made 1234\.50 USD; trade it instead of this strategy\.$/m);
-  for (const naive of [-6768, 0]) assert.doesNotMatch(gate(naive).summary, /Hint:|trade the naive/, String(naive));
+  assert.match(won.summary, /^C4 .*\n {2}Hint: the naive version made 1234\.50 USD; this strategy did not beat it\.$/m);
+  assert.match(won.summary, /Verdict: REJECT\nNot advice: .*no recommendation to buy, sell or hold/);
+  for (const naive of [-6768, 0]) assert.doesNotMatch(gate(naive).summary, /Hint:/, String(naive));
   assert.doesNotMatch(a3Results(() => {}).summary, /Hint:/, "no gate failure, no hint");
 });
 
