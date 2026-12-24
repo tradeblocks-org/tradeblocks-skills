@@ -1,0 +1,847 @@
+{
+  "_source": "Frozen check results: the synthetic trade log of this case imported into TradeBlocks 4.8.0 and read with the TradeBlocks calls in SKILL.md.",
+  "case": "A5",
+  "runAt": "2026-12-24T00:00:00Z",
+  "runSizes": {
+    "A5-author": {
+      "n": 1,
+      "contracts": 1,
+      "entries": 109
+    },
+    "A5-cost2x": {
+      "n": 1,
+      "contracts": 1,
+      "entries": 109
+    },
+    "A5-naive": {
+      "n": 1,
+      "contracts": 1,
+      "entries": 137
+    }
+  },
+  "netPl": {
+    "author": 2724.2000000000003,
+    "naive": -6237.069999999997,
+    "cost_2x": 1634.1999999999996
+  },
+  "authorWinRate": 0.7522935779816514,
+  "c4Coverage": {
+    "source": "caller"
+  },
+  "checks": {
+    "C2": {
+      "entries": 109,
+      "firstPeriod": "2016-01",
+      "lastPeriod": "2018-12"
+    },
+    "C3": {
+      "entries": [
+        {
+          "dateOpened": "2016-01-11",
+          "expiry": "2016-01-22",
+          "expected": "2016-01-22",
+          "backExpiry": "2016-01-22",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-01-25",
+          "expiry": "2016-02-05",
+          "expected": "2016-02-05",
+          "backExpiry": "2016-02-05",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-02-01",
+          "expiry": "2016-02-19",
+          "expected": "2016-02-19",
+          "backExpiry": "2016-02-19",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-02-08",
+          "expiry": "2016-02-19",
+          "expected": "2016-02-19",
+          "backExpiry": "2016-02-19",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-02-22",
+          "expiry": "2016-03-04",
+          "expected": "2016-03-04",
+          "backExpiry": "2016-03-04",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-02-29",
+          "expiry": "2016-03-18",
+          "expected": "2016-03-18",
+          "backExpiry": "2016-03-18",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-03-07",
+          "expiry": "2016-03-18",
+          "expected": "2016-03-18",
+          "backExpiry": "2016-03-18",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-03-14",
+          "expiry": "2016-04-01",
+          "expected": "2016-04-01",
+          "backExpiry": "2016-04-01",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-03-28",
+          "expiry": "2016-04-15",
+          "expected": "2016-04-15",
+          "backExpiry": "2016-04-15",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-04-04",
+          "expiry": "2016-04-15",
+          "expected": "2016-04-15",
+          "backExpiry": "2016-04-15",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-04-11",
+          "expiry": "2016-04-29",
+          "expected": "2016-04-29",
+          "backExpiry": "2016-04-29",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-04-25",
+          "expiry": "2016-05-13",
+          "expected": "2016-05-13",
+          "backExpiry": "2016-05-13",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-05-02",
+          "expiry": "2016-05-13",
+          "expected": "2016-05-13",
+          "backExpiry": "2016-05-13",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-05-09",
+          "expiry": "2016-05-27",
+          "expected": "2016-05-27",
+          "backExpiry": "2016-05-27",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-05-16",
+          "expiry": "2016-05-27",
+          "expected": "2016-05-27",
+          "backExpiry": "2016-05-27",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-05-23",
+          "expiry": "2016-06-10",
+          "expected": "2016-06-10",
+          "backExpiry": "2016-06-10",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-06-06",
+          "expiry": "2016-06-24",
+          "expected": "2016-06-24",
+          "backExpiry": "2016-06-24",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-07-11",
+          "expiry": "2016-07-22",
+          "expected": "2016-07-22",
+          "backExpiry": "2016-07-22",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-07-18",
+          "expiry": "2016-08-05",
+          "expected": "2016-08-05",
+          "backExpiry": "2016-08-05",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-07-25",
+          "expiry": "2016-08-05",
+          "expected": "2016-08-05",
+          "backExpiry": "2016-08-05",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-08-01",
+          "expiry": "2016-08-19",
+          "expected": "2016-08-19",
+          "backExpiry": "2016-08-19",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-08-22",
+          "expiry": "2016-09-02",
+          "expected": "2016-09-02",
+          "backExpiry": "2016-09-02",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-08-29",
+          "expiry": "2016-09-16",
+          "expected": "2016-09-16",
+          "backExpiry": "2016-09-16",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-09-12",
+          "expiry": "2016-09-30",
+          "expected": "2016-09-30",
+          "backExpiry": "2016-09-30",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-09-19",
+          "expiry": "2016-09-30",
+          "expected": "2016-09-30",
+          "backExpiry": "2016-09-30",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-09-26",
+          "expiry": "2016-10-14",
+          "expected": "2016-10-14",
+          "backExpiry": "2016-10-14",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-10-03",
+          "expiry": "2016-10-14",
+          "expected": "2016-10-14",
+          "backExpiry": "2016-10-14",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-10-10",
+          "expiry": "2016-10-28",
+          "expected": "2016-10-28",
+          "backExpiry": "2016-10-28",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-10-17",
+          "expiry": "2016-10-28",
+          "expected": "2016-10-28",
+          "backExpiry": "2016-10-28",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-10-24",
+          "expiry": "2016-11-11",
+          "expected": "2016-11-11",
+          "backExpiry": "2016-11-11",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-10-31",
+          "expiry": "2016-11-11",
+          "expected": "2016-11-11",
+          "backExpiry": "2016-11-11",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-11-07",
+          "expiry": "2016-11-25",
+          "expected": "2016-11-25",
+          "backExpiry": "2016-11-25",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-11-21",
+          "expiry": "2016-12-09",
+          "expected": "2016-12-09",
+          "backExpiry": "2016-12-09",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-12-05",
+          "expiry": "2016-12-23",
+          "expected": "2016-12-23",
+          "backExpiry": "2016-12-23",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-12-12",
+          "expiry": "2016-12-23",
+          "expected": "2016-12-23",
+          "backExpiry": "2016-12-23",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2016-12-19",
+          "expiry": "2017-01-06",
+          "expected": "2017-01-06",
+          "backExpiry": "2017-01-06",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-01-09",
+          "expiry": "2017-01-20",
+          "expected": "2017-01-20",
+          "backExpiry": "2017-01-20",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-01-23",
+          "expiry": "2017-02-03",
+          "expected": "2017-02-03",
+          "backExpiry": "2017-02-03",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-01-30",
+          "expiry": "2017-02-17",
+          "expected": "2017-02-17",
+          "backExpiry": "2017-02-17",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-02-13",
+          "expiry": "2017-03-03",
+          "expected": "2017-03-03",
+          "backExpiry": "2017-03-03",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-02-27",
+          "expiry": "2017-03-17",
+          "expected": "2017-03-17",
+          "backExpiry": "2017-03-17",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-03-06",
+          "expiry": "2017-03-17",
+          "expected": "2017-03-17",
+          "backExpiry": "2017-03-17",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-03-13",
+          "expiry": "2017-03-31",
+          "expected": "2017-03-31",
+          "backExpiry": "2017-03-31",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-03-20",
+          "expiry": "2017-03-31",
+          "expected": "2017-03-31",
+          "backExpiry": "2017-03-31",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-03-27",
+          "expiry": "2017-04-14",
+          "expected": "2017-04-14",
+          "backExpiry": "2017-04-14",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-04-10",
+          "expiry": "2017-04-28",
+          "expected": "2017-04-28",
+          "backExpiry": "2017-04-28",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-04-17",
+          "expiry": "2017-04-28",
+          "expected": "2017-04-28",
+          "backExpiry": "2017-04-28",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-04-24",
+          "expiry": "2017-05-12",
+          "expected": "2017-05-12",
+          "backExpiry": "2017-05-12",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-05-08",
+          "expiry": "2017-05-26",
+          "expected": "2017-05-26",
+          "backExpiry": "2017-05-26",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-05-15",
+          "expiry": "2017-05-26",
+          "expected": "2017-05-26",
+          "backExpiry": "2017-05-26",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-05-22",
+          "expiry": "2017-06-09",
+          "expected": "2017-06-09",
+          "backExpiry": "2017-06-09",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-06-12",
+          "expiry": "2017-06-23",
+          "expected": "2017-06-23",
+          "backExpiry": "2017-06-23",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-06-19",
+          "expiry": "2017-07-07",
+          "expected": "2017-07-07",
+          "backExpiry": "2017-07-07",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-06-26",
+          "expiry": "2017-07-07",
+          "expected": "2017-07-07",
+          "backExpiry": "2017-07-07",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-07-03",
+          "expiry": "2017-07-21",
+          "expected": "2017-07-21",
+          "backExpiry": "2017-07-21",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-07-10",
+          "expiry": "2017-07-21",
+          "expected": "2017-07-21",
+          "backExpiry": "2017-07-21",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-07-17",
+          "expiry": "2017-08-04",
+          "expected": "2017-08-04",
+          "backExpiry": "2017-08-04",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-07-24",
+          "expiry": "2017-08-04",
+          "expected": "2017-08-04",
+          "backExpiry": "2017-08-04",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-07-31",
+          "expiry": "2017-08-18",
+          "expected": "2017-08-18",
+          "backExpiry": "2017-08-18",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-08-21",
+          "expiry": "2017-09-01",
+          "expected": "2017-09-01",
+          "backExpiry": "2017-09-01",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-08-28",
+          "expiry": "2017-09-15",
+          "expected": "2017-09-15",
+          "backExpiry": "2017-09-15",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-09-11",
+          "expiry": "2017-09-29",
+          "expected": "2017-09-29",
+          "backExpiry": "2017-09-29",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-09-18",
+          "expiry": "2017-09-29",
+          "expected": "2017-09-29",
+          "backExpiry": "2017-09-29",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-09-25",
+          "expiry": "2017-10-13",
+          "expected": "2017-10-13",
+          "backExpiry": "2017-10-13",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-10-02",
+          "expiry": "2017-10-13",
+          "expected": "2017-10-13",
+          "backExpiry": "2017-10-13",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-10-16",
+          "expiry": "2017-10-27",
+          "expected": "2017-10-27",
+          "backExpiry": "2017-10-27",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-10-23",
+          "expiry": "2017-11-10",
+          "expected": "2017-11-10",
+          "backExpiry": "2017-11-10",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-11-06",
+          "expiry": "2017-11-24",
+          "expected": "2017-11-24",
+          "backExpiry": "2017-11-24",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-11-13",
+          "expiry": "2017-11-24",
+          "expected": "2017-11-24",
+          "backExpiry": "2017-11-24",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-12-04",
+          "expiry": "2017-12-22",
+          "expected": "2017-12-22",
+          "backExpiry": "2017-12-22",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2017-12-11",
+          "expiry": "2017-12-22",
+          "expected": "2017-12-22",
+          "backExpiry": "2017-12-22",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-01-08",
+          "expiry": "2018-01-19",
+          "expected": "2018-01-19",
+          "backExpiry": "2018-01-19",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-01-29",
+          "expiry": "2018-02-16",
+          "expected": "2018-02-16",
+          "backExpiry": "2018-02-16",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-02-05",
+          "expiry": "2018-02-16",
+          "expected": "2018-02-16",
+          "backExpiry": "2018-02-16",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-02-12",
+          "expiry": "2018-03-02",
+          "expected": "2018-03-02",
+          "backExpiry": "2018-03-02",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-02-26",
+          "expiry": "2018-03-16",
+          "expected": "2018-03-16",
+          "backExpiry": "2018-03-16",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-03-05",
+          "expiry": "2018-03-16",
+          "expected": "2018-03-16",
+          "backExpiry": "2018-03-16",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-03-12",
+          "expiry": "2018-03-30",
+          "expected": "2018-03-30",
+          "backExpiry": "2018-03-30",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-03-19",
+          "expiry": "2018-03-30",
+          "expected": "2018-03-30",
+          "backExpiry": "2018-03-30",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-03-26",
+          "expiry": "2018-04-13",
+          "expected": "2018-04-13",
+          "backExpiry": "2018-04-13",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-04-02",
+          "expiry": "2018-04-13",
+          "expected": "2018-04-13",
+          "backExpiry": "2018-04-13",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-04-23",
+          "expiry": "2018-05-11",
+          "expected": "2018-05-11",
+          "backExpiry": "2018-05-11",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-05-07",
+          "expiry": "2018-05-25",
+          "expected": "2018-05-25",
+          "backExpiry": "2018-05-25",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-05-14",
+          "expiry": "2018-05-25",
+          "expected": "2018-05-25",
+          "backExpiry": "2018-05-25",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-06-04",
+          "expiry": "2018-06-22",
+          "expected": "2018-06-22",
+          "backExpiry": "2018-06-22",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-06-11",
+          "expiry": "2018-06-22",
+          "expected": "2018-06-22",
+          "backExpiry": "2018-06-22",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-06-18",
+          "expiry": "2018-07-06",
+          "expected": "2018-07-06",
+          "backExpiry": "2018-07-06",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-06-25",
+          "expiry": "2018-07-06",
+          "expected": "2018-07-06",
+          "backExpiry": "2018-07-06",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-07-02",
+          "expiry": "2018-07-20",
+          "expected": "2018-07-20",
+          "backExpiry": "2018-07-20",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-07-09",
+          "expiry": "2018-07-20",
+          "expected": "2018-07-20",
+          "backExpiry": "2018-07-20",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-07-16",
+          "expiry": "2018-08-03",
+          "expected": "2018-08-03",
+          "backExpiry": "2018-08-03",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-07-23",
+          "expiry": "2018-08-03",
+          "expected": "2018-08-03",
+          "backExpiry": "2018-08-03",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-07-30",
+          "expiry": "2018-08-17",
+          "expected": "2018-08-17",
+          "backExpiry": "2018-08-17",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-08-13",
+          "expiry": "2018-08-31",
+          "expected": "2018-08-31",
+          "backExpiry": "2018-08-31",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-08-20",
+          "expiry": "2018-08-31",
+          "expected": "2018-08-31",
+          "backExpiry": "2018-08-31",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-08-27",
+          "expiry": "2018-09-14",
+          "expected": "2018-09-14",
+          "backExpiry": "2018-09-14",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-09-10",
+          "expiry": "2018-09-28",
+          "expected": "2018-09-28",
+          "backExpiry": "2018-09-28",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-09-17",
+          "expiry": "2018-09-28",
+          "expected": "2018-09-28",
+          "backExpiry": "2018-09-28",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-09-24",
+          "expiry": "2018-10-12",
+          "expected": "2018-10-12",
+          "backExpiry": "2018-10-12",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-10-01",
+          "expiry": "2018-10-12",
+          "expected": "2018-10-12",
+          "backExpiry": "2018-10-12",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-10-08",
+          "expiry": "2018-10-26",
+          "expected": "2018-10-26",
+          "backExpiry": "2018-10-26",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-10-22",
+          "expiry": "2018-11-09",
+          "expected": "2018-11-09",
+          "backExpiry": "2018-11-09",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-10-29",
+          "expiry": "2018-11-09",
+          "expected": "2018-11-09",
+          "backExpiry": "2018-11-09",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-11-05",
+          "expiry": "2018-11-23",
+          "expected": "2018-11-23",
+          "backExpiry": "2018-11-23",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-11-12",
+          "expiry": "2018-11-23",
+          "expected": "2018-11-23",
+          "backExpiry": "2018-11-23",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-11-19",
+          "expiry": "2018-12-07",
+          "expected": "2018-12-07",
+          "backExpiry": "2018-12-07",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-11-26",
+          "expiry": "2018-12-07",
+          "expected": "2018-12-07",
+          "backExpiry": "2018-12-07",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-12-03",
+          "expiry": "2018-12-21",
+          "expected": "2018-12-21",
+          "backExpiry": "2018-12-21",
+          "rows": 109
+        },
+        {
+          "dateOpened": "2018-12-10",
+          "expiry": "2018-12-21",
+          "expected": "2018-12-21",
+          "backExpiry": "2018-12-21",
+          "rows": 109
+        }
+      ],
+      "missingRuleDayShare": 0.014388489208633094,
+      "missingRuleDaysRun": "naive"
+    },
+    "C4": {
+      "metrics": {
+        "point": 11.853531746031736,
+        "ciLow": 8.737355999985468,
+        "ciHigh": 15.353976529966221
+      }
+    },
+    "C5": {
+      "plWithoutBest5": 1246.8600000000029,
+      "best10ShareOfTotal": 1.0329858307025905,
+      "positiveYearShare": 0.6666666666666666
+    },
+    "C6": {
+      "windowNetPl": [
+        {
+          "name": "brexit",
+          "start": "2016-06-23",
+          "end": "2016-06-27",
+          "netPl": -271.96
+        },
+        {
+          "name": "q4_2018",
+          "start": "2018-10-01",
+          "end": "2018-12-24",
+          "netPl": -660.85
+        }
+      ]
+    },
+    "C8": {
+      "starts": [
+        {
+          "startDate": "2016-07-04",
+          "netPl": 2194.9700000000007
+        }
+      ]
+    }
+  },
+  "versions": {
+    "tradeblocks": "4.8.0"
+  },
+  "runFolder": null
+}

@@ -1,0 +1,95 @@
+{
+  "_notes": "A SPY 30 DTE iron condor as an agent built it in a test run, not a model case: its source.settings.json has useExactDte true for a plain \"30 DTE\", which from-description rule 2 makes false.",
+  "source": {
+    "ref": "Test case SPY 30 DTE iron condor (synthetic author post), 2026-11-28",
+    "built_from": "description",
+    "description": "SPY 30 DTE iron condor. I sell the 16-delta put and 16-delta call and buy wings 5 points further out. Enter every Wednesday at 10:30 ET. Take profit at 50 % of the credit received. Stop when the loss on the whole condor reaches 2x the credit received. Backtested January 2019 to December 2025: 340 trades, 81 % winners."
+  },
+  "rule_sheet": {
+    "underlying": {
+      "value": "SPY",
+      "status": "stated",
+      "quote": "SPY"
+    },
+    "structure": {
+      "value": "iron condor",
+      "status": "stated",
+      "quote": "iron condor"
+    },
+    "legs": {
+      "value": "short put 16 delta, short call 16 delta, long wings 5 points further out",
+      "status": "stated",
+      "quote": "I sell the 16-delta put and 16-delta call and buy wings 5 points further out"
+    },
+    "dte": {
+      "value": 30,
+      "status": "stated",
+      "quote": "30 DTE"
+    },
+    "entry_time": {
+      "value": "10:30",
+      "status": "stated",
+      "quote": "10:30 ET"
+    },
+    "days_traded": {
+      "value": "Wednesday",
+      "status": "stated",
+      "quote": "every Wednesday"
+    },
+    "stop": {
+      "value": "Percentage, 200 (loss of 2x the credit)",
+      "status": "stated",
+      "quote": "Stop when the loss on the whole condor reaches 2x the credit received"
+    },
+    "stop_mode": {
+      "value": "intra-minute",
+      "status": "assumed",
+      "quote": ""
+    },
+    "exit": {
+      "value": "profit target 50 % of credit",
+      "status": "stated",
+      "quote": "Take profit at 50 % of the credit received"
+    },
+    "date_range": {
+      "value": "2019-01-01 to 2025-12-31",
+      "status": "stated",
+      "quote": "January 2019 to December 2025"
+    },
+    "entry_filters": {
+      "value": "none",
+      "status": "assumed",
+      "quote": ""
+    },
+    "reentry": {
+      "value": "none",
+      "status": "assumed",
+      "quote": ""
+    },
+    "sizing": {
+      "value": "1 contract per entry",
+      "status": "assumed",
+      "quote": ""
+    },
+    "fills": {
+      "value": "Option Omega defaults (author costs not stated)",
+      "status": "assumed",
+      "quote": ""
+    }
+  },
+  "variants_tried": 1,
+  "vendor_numbers": {
+    "trades": {
+      "value": 340,
+      "quote": "340 trades"
+    },
+    "winRate": {
+      "value": 0.81,
+      "quote": "81 % winners"
+    },
+    "dateRange": {
+      "value": "2019-01-01 to 2025-12-31",
+      "quote": "January 2019 to December 2025"
+    }
+  }
+}

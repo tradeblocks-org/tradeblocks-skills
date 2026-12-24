@@ -1,0 +1,82 @@
+{
+  "_source": "Run request of this synthetic case in the shape triage-run-request.mjs writes, with synthetic costs; runs list role and label only (the verdict checks the labels in plugin-result.json against them).",
+  "flags": {
+    "author_costs_match_base": true,
+    "author_without_intra_minute": false,
+    "author_has_stop": false,
+    "author_closing_order_profit_exit": false
+  },
+  "baseScenario": "synthetic",
+  "cost2xName": "synthetic x2 slippage",
+  "costsExample": false,
+  "costs": {
+    "base": {
+      "entrySlippage": 0.1,
+      "exitSlippage": 0.1,
+      "stopLossSlippage": 0.1,
+      "openingFees": 1,
+      "closingFees": 1
+    },
+    "cost2x": {
+      "entrySlippage": 0.2,
+      "exitSlippage": 0.2,
+      "stopLossSlippage": 0.2,
+      "openingFees": 1,
+      "closingFees": 1
+    }
+  },
+  "zeroCostFields": [],
+  "range": {
+    "from": "2022-06-06",
+    "through": "2025-12-29"
+  },
+  "c8Starts": [
+    "2022-12-06",
+    "2023-06-06",
+    "2023-12-06"
+  ],
+  "returnBasis": {
+    "startingFunds": 100000,
+    "allocationPercentage": 0,
+    "maxContractsPerTrade": 1,
+    "ignoreMarginRequirements": true
+  },
+  "runs": [
+    {
+      "role": "author",
+      "label": "A8-author",
+      "from": "author"
+    },
+    {
+      "role": "naive",
+      "label": "A8-naive",
+      "from": "author"
+    },
+    {
+      "role": "cost_2x",
+      "label": "A8-cost2x",
+      "from": "author"
+    }
+  ],
+  "c3Rule": {
+    "rule": {
+      "entryWeekdays": [
+        1
+      ],
+      "dte": 7,
+      "selection": "firstAtLeast",
+      "entryWindow": {
+        "from": "09:35",
+        "to": "09:35"
+      }
+    },
+    "dateRange": {
+      "start": "2022-06-06",
+      "end": "2025-12-29"
+    },
+    "recordEnd": "2025-12-29"
+  },
+  "c3MissingDaysRun": "naive",
+  "c3Sql": "WITH l AS (SELECT strategy, date_opened AS d, legs, array_to_string(string_split(trim(unnest(string_split(legs, '|'))), ' ')[2:3], ' ') AS md FROM trades.trade_data WHERE block_id = '<block_id>'), e AS (SELECT strategy, d, legs, CASE WHEN try_strptime(CAST(year(d) + 0 AS VARCHAR) || ' ' || md, '%Y %b %d')::DATE >= d THEN try_strptime(CAST(year(d) + 0 AS VARCHAR) || ' ' || md, '%Y %b %d')::DATE ELSE try_strptime(CAST(year(d) + 1 AS VARCHAR) || ' ' || md, '%Y %b %d')::DATE END AS x FROM l), a AS (SELECT d, legs, MIN(x) AS f, MAX(x) AS b FROM e WHERE strategy = 'A8-author' GROUP BY d, legs) SELECT *, CAST(COUNT(*) OVER () AS INTEGER) AS \"rows\" FROM (SELECT DISTINCT strftime(a.d, '%Y-%m-%d') AS \"dateOpened\", strftime(a.f, '%Y-%m-%d') AS \"expiry\", strftime((SELECT MIN(x) FROM e WHERE x >= a.d + 7), '%Y-%m-%d') AS \"expected\", strftime(a.b, '%Y-%m-%d') AS \"backExpiry\" FROM a) ORDER BY 1, 2, 3, 4",
+  "c8Sql": "SELECT strftime(s.d, '%Y-%m-%d') AS \"startDate\", COALESCE(SUM(t.pl), 0) AS \"netPl\" FROM (VALUES (DATE '2022-12-06'), (DATE '2023-06-06'), (DATE '2023-12-06')) s(d) LEFT JOIN trades.trade_data t ON t.block_id = '<block_id>' AND t.strategy = 'A8-author' AND t.date_opened >= s.d GROUP BY s.d ORDER BY s.d"
+}
