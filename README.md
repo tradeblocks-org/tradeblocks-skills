@@ -25,7 +25,7 @@ Guided workflows that chain TradeBlocks MCP tools together for common analysis t
 | `vrp-daily` | Daily volatility risk premium of 0DTE options (ATM, model-free down/up, moment premia and more; single entry or 26 entries per day), imported as a daily dataset with lookahead-safe timing |
 | `option-archive-import` | Load 1-minute option quotes from a local Parquet day-file archive (e.g. a ThetaData dump) into TradeBlocks with `import_option_archive`, with dry run, resume and row checks; includes a ThetaData archive builder |
 | `is-this-backtest-lambo-or-lada` | Triage a third-party options backtest (SPX, or an underlying with its own base cost scenario): continue, reject or unclear from nine fixed checks (baseline vs. naive version, top days, stress, 2x slippage, start date, stop neighbours, sample, expiry calendar, fidelity to the source) and a thresholds file |
-| `is-this-strategy-tradable` | Due diligence of an option strategy the triage passed or left unclear: selection-adjusted statistics on the excess over the naive version, plateau and filter tests, cost grid and fill audit, robustness, portfolio fit, an evidence grade A/B/C and a report |
+| `is-this-strategy-tradable` | Due diligence of an option strategy the triage passed or left unclear: selection-adjusted statistics on the excess over the naive version, plateau and filter tests, cost grid and fill audit, robustness, portfolio fit, an evidence grade A/B/C and a report (not advice) |
 
 ## Install
 

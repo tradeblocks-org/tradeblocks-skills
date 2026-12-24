@@ -9,11 +9,11 @@ metadata:
 
 # Is this strategy tradable?
 
-Answers "real, robust, tradable?" for an option strategy that the triage [is-this-backtest-lambo-or-lada](../is-this-backtest-lambo-or-lada/SKILL.md) passed (continue) or left unclear.
+Answers "real, robust, tradable?" for an option strategy that the triage [is-this-backtest-lambo-or-lada](../is-this-backtest-lambo-or-lada/SKILL.md) passed (continue) or left unclear. It rates evidence from past data and is not advice.
 
 TradeBlocks computes every statistic. The two scripts only gate, freeze and grade:
-- `scripts/dd-run-request.mjs` – handover check, start rule, frozen plan, run list, the ok, `may-run` before every Option Omega call, and `results` (opens `dd-results.json`).
-- `scripts/dd-grade.mjs` – grade caps, verdict and outcome from `thresholds.json`, `report.md`, the DD log line in the verdict log `check` read.
+- [dd-run-request.mjs](scripts/dd-run-request.mjs) – handover check, start rule, frozen plan, run list, the ok, `may-run` before every Option Omega call, and `results` (opens `dd-results.json`).
+- [dd-grade.mjs](scripts/dd-grade.mjs) – grade caps, verdict and outcome from `thresholds.json`, `report.md`, the DD log line in the verdict log `check` read.
 
 ## Prerequisites
 
@@ -49,7 +49,8 @@ Rules that hold in every step:
 - **Reject:** the edge over the naive version fails its test, or the author's settings do not sit on a plateau.
 - **Grade C or B (incubating):** no reject, but evidence is missing or weak; the report names the forward hurdle.
 - **Grade A:** every condition the report lists under "Grade A conditions" is met.
-- The hurdles are draft values, not calibrated on real strategies. The grade rates the evidence; it is no advice to trade.
+- The hurdles are draft values, not calibrated on real strategies. The grade rates the evidence; "Tradable" means it met every condition, not that anyone should trade it.
+- **Not advice.** Never tell the user to buy, sell, hold, trade or size anything, not even when asked: say what the data show, and that the decision is theirs. Keep the "Not advice" line in everything you show or pass on.
 - **Not tested:** liquidity at size, and everything the report lists under "Not run".
 
 ## Related skills

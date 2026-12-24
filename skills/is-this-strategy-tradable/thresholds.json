@@ -334,11 +334,11 @@
           "outcome": "tradable"
         },
         "B": {
-          "verdict": "Conditional",
+          "verdict": "Incomplete evidence",
           "outcome": "incubating"
         },
         "C": {
-          "verdict": "Watch",
+          "verdict": "Weak evidence",
           "outcome": "incubating"
         },
         "reject": {

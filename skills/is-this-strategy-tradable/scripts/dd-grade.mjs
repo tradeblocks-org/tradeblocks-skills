@@ -20,7 +20,7 @@ const refuse = (why) => refuseWith(NAME, why);
 const readJson = (file, hint) => read(NAME, file, hint);
 const S = THRESHOLDS.steps, GRADES = ["A", "B", "C"];
 const OPS = { "<": (x, v) => x < v, "<=": (x, v) => x <= v, ">=": (x, v) => x >= v, "!=": (x, v) => x !== v };
-const NAIVE_INDEX_LINE = "Premium only: the edge is the option premium, not this strategy's rules; trade the naive version or the index instead.";
+const NAIVE_INDEX_LINE = "Premium only: the edge is the option premium, not this strategy's rules; the data do not tell it apart from its naive version.";
 // a DSR-only failure is a selection hurdle, not "premium only".
 const luckLine = (n, dsr) => `Edge not distinguishable from selection luck at ${n} trials: the DSR of the excess over naive is ${dsr} (the PSR of the excess passes).`;
 const at = (a, file) => join(a["dd-folder"], file);

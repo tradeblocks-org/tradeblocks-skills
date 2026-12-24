@@ -1,5 +1,7 @@
 # Due diligence: {{verdict}} (grade {{grade}}{{interim}}, {{outcome}})
 
+**Not advice:** this rates evidence from past data. It is no recommendation to buy, sell or hold anything; the decision is yours.
+
 {{naiveLine}}
 
 {{forward}}

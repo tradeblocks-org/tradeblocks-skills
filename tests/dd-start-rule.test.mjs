@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { cli, caseFolders, startedCase, unclear, writeJson, readJson } from "./dd-helpers.mjs";
 
-const NAIVE_LINE = /trade it instead of this strategy/;
+const NAIVE_LINE = /this strategy did not beat it/;
 const mayRun = (c, name = "dte sweep") => cli("dd-run-request.mjs", "may-run", "--dd-folder", c.dd, "--name", name);
 const runList = (c) => {
   // an optimization names the author_base settings and the swept plan axis

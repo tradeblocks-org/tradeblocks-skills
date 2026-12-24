@@ -35,7 +35,7 @@ const SCHEMA = "lambo-handover/1";
 const TRIAGE_ROLES = ["author", "author_base", "naive", "cost_2x", "stop_tight", "stop_wide"];
 const COST_FIELDS = ["entrySlippage", "exitSlippage", "stopLossSlippage", "openingFees", "closingFees"];
 // The DD's own sentence, worded like the triage's gate hint.
-const NAIVE_LINE = "The triage found that the naive version made money: trade it instead of this strategy.";
+const NAIVE_LINE = "The triage found that the naive version made money and that this strategy did not beat it.";
 const NO_NAIVE = "no naive run in the handover: the excess over naive needs it, and the DD never reruns a triage run";
 // Plan axes -> the author_base settings values that are the author cell (legs' DTEs, take profits, stops, entry time).
 const AXES = {
