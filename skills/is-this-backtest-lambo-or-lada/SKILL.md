@@ -9,7 +9,7 @@ metadata:
 
 # Is this backtest Lambo or Lada?
 
-A triage, not due diligence: fixed checks with fixed thresholds decide whether a strategy is worth a closer look (**continue**), not worth it (**reject**), or not decidable yet (**unclear**). You run the workflow and write the summary; you never pick, add, drop or reorder a deciding check, and you never set a threshold.
+A triage, not due diligence: fixed checks with fixed thresholds decide whether a strategy is worth a closer look (**continue**), not worth one (**reject**), or not decidable yet (**unclear**). It rates evidence from past data and is not advice. You run the workflow and write the summary; you never pick, add, drop or reorder a deciding check, and you never set a threshold.
 
 ## Prerequisites
 
@@ -85,7 +85,7 @@ If a C3 rule triggers, **stop with "unclear"**; this never rejects. A mismatch o
 
 `paired_bootstrap_comparison` with `strategyA` = realistic run, `strategyB` = naive, `unobservedDays: "zero"`, `grid: "xnys"`, `seed`, `resamples` and `ciLevel` from `thresholds.json` → `bootstrap`, and `coverage` = `{ A: range, B: range }` with `range` from `run-request.json` as it is (`{ from, through }`; never from a daily log or the trades). Metrics: `point`, `ciLow = ci.low`, `ciHigh = ci.high`; record `coverageSource` as `c4Coverage.source`. Without caller coverage C4 is at most cap. If TradeBlocks refuses, C4 is not run with its message; never retry without `coverage`.
 
-If `point <= 0` the realistic run does not beat its naive version: **reject**; the summary adds the hint to trade the naive version only when that made money. Step 6 then runs only for the log.
+If `point <= 0` the realistic run does not beat its naive version: **reject**; the summary adds the hint that the naive version did no worse only when that made money. Step 6 then runs only for the log.
 
 ### 6. Fragility checks (run all of them)
 
@@ -110,6 +110,7 @@ The script computes C1, the C2 months, C3 and the C5–C9 metrics from these num
 
 ## Interpretation
 
+- **Not advice.** Never tell the user to buy, sell, hold, trade or size anything, not even when asked: say what the data show, and that the decision is theirs. Keep the "Not advice" line in everything you show or pass on.
 - Your two sentences never explain away an exit-mix change, example costs or a check not run; a continue means due diligence next, not money.
 - The thresholds are draft values, not calibrated on real strategies; the summary says so, and so do you when asked how sure the verdict is.
 - Name each result's population and limit; never call a strategy "robust"; triage is not adjusted for variants tried.

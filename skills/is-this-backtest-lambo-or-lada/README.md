@@ -1,6 +1,6 @@
 # Is this backtest Lambo or Lada? — how a session goes
 
-A triage of an options strategy (**continue**, **reject** or **unclear**) on your own costs: SPX, or another underlying with its own base cost scenario (refused otherwise).
+A triage of an options strategy (**continue**, **reject** or **unclear**) on your own costs: SPX, or another underlying with its own base cost scenario (refused otherwise). It rates evidence from past data and is not advice.
 
 **Needs:** the official Option Omega MCP connector, the TradeBlocks MCP (local), oo-capture, and a shell for the skill's Node scripts.
 

@@ -11,7 +11,8 @@
 - **`is-this-backtest-lambo-or-lada` (new).** Triage of a third-party options strategy from a saved Option Omega backtest or a description: **continue**, **reject** or **unclear** from nine fixed checks C1-C9 (fidelity to the source, sample, expiry calendar, the gate against the naive version, top days, stress windows, 2x slippage, start date, stop neighbours) on the user's own base costs. All thresholds are in `thresholds.json`; they are draft values, not calibrated on real strategies. SPX, or another underlying with its own base cost scenario (refused otherwise).
   - Scripts in the skill folder compute the checks, not the model: `triage-config.mjs` checks the local config, `triage-run-request.mjs` writes the runs and their Option Omega settings, `triage-verdict.mjs` applies the thresholds and writes the summary, one log line and `handover.json`.
   - The skill runs the backtests through the official Option Omega MCP connector after the user's ok, captures them with `oo-capture` and imports them into one block. It ships no costs of its own, only a labelled example scenario used after the user confirms it. Names from the source never reach a command line or a query.
-  - Requires TradeBlocks 4.8.0. On an older server the checks that need its tools are reported as not run. Contributed by [@carstenf](https://github.com/carstenf) (#26).
+  - Requires TradeBlocks 4.8.0. On an older server the checks that need its tools are reported as not run.
+  - The summary says that it is not advice, and its hint after a failed gate reports the naive version's result instead of suggesting to trade it. Contributed by [@carstenf](https://github.com/carstenf) (#26).
 
 ### Fixed
 
