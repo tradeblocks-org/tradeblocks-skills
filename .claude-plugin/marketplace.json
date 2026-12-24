@@ -28,7 +28,8 @@
         "./skills/is-this-optimum-real",
         "./skills/is-this-filter-real",
         "./skills/vrp-daily",
-        "./skills/option-archive-import"
+        "./skills/option-archive-import",
+        "./skills/is-this-backtest-lambo-or-lada"
       ]
     }
   ]
