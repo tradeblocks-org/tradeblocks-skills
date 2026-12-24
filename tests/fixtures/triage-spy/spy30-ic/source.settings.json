@@ -1,0 +1,24 @@
+{
+  "underlying": "SPY",
+  "startingFunds": 500000,
+  "rangeStart": "2019-01-01",
+  "rangeEnd": "2025-12-31",
+  "entryTime": "10:30:00",
+  "weeklyEntries": ["Wednesday"],
+  "monthlyEntryDay": "None",
+  "useExactDte": true,
+  "useFloatingEntryTime": false,
+  "isEntryPremiumDebit": false,
+  "maxContractsPerTrade": 1,
+  "allocationPercentage": 0,
+  "ignoreMarginRequirements": true,
+  "legs": [
+    {"id": "sp", "type": "Put", "buySell": "Sell", "quantity": 1, "daysToExpiration": 30, "metricType": "Delta", "delta": 16},
+    {"id": "lp", "type": "Put", "buySell": "Buy", "quantity": 1, "daysToExpiration": 30, "metricType": "ChildLeg", "parentId": "sp", "childMetricType": "ParentOffset", "parentStrikeOffset": -5},
+    {"id": "sc", "type": "Call", "buySell": "Sell", "quantity": 1, "daysToExpiration": 30, "metricType": "Delta", "delta": 16},
+    {"id": "lc", "type": "Call", "buySell": "Buy", "quantity": 1, "daysToExpiration": 30, "metricType": "ChildLeg", "parentId": "sc", "childMetricType": "ParentOffset", "parentStrikeOffset": 5}
+  ],
+  "exitConditions": [
+    {"id": "g1", "legIds": [], "profitType": "Percentage", "maxProfit": 50, "lossType": "Percentage", "maxLoss": 200, "useIntraMinuteStop": false}
+  ]
+}
