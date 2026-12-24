@@ -330,7 +330,7 @@
       ],
       "verdicts": {
         "A": {
-          "verdict": "Buy",
+          "verdict": "Tradable",
           "outcome": "tradable"
         },
         "B": {

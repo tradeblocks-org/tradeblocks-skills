@@ -45,10 +45,10 @@ const AUDIT = toolAudit([toolTrade("worstDay"), toolTrade("bestDay")]);
 // every plan neighbourhood axis (dte, profitTarget) needs its plateau verdict for grade A.
 const audited = () => { const res = strong(); res.step2.plateau.push(stable("profitTarget", [25, 50, 75], 50)); res.step3 = { fillAudit: AUDIT }; return atHurdle(res); };
 
-test("all grade A conditions met on an audited record: grade A, Buy", () => {
+test("all grade A conditions met on an audited record: grade A, Tradable", () => {
   const { grade } = graded(startedCase(), { trackRecord: "audited", res: audited() });
   assert.equal(grade.grade, "A");
-  assert.equal(grade.verdict, "Buy");
+  assert.equal(grade.verdict, "Tradable");
 });
 
 test("no plateau verdict or no fill audit -> no grade A, each listed not run", () => {
