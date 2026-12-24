@@ -857,3 +857,14 @@ test("the summary says the thresholds are draft values, not calibrated", () => {
   const { summary: text } = a3Results(() => {});
   assert.match(text, /^Thresholds: draft values, not calibrated on real strategies/m);
 });
+
+test("missing source.description with stated or assumed rule-sheet fields fails closed instead of skipping C1", () => {
+  assert.throws(
+    () => ev(passing({ source: null, ruleSheet: sheet("assumed") })),
+    /^Error: BAD_RULE_SHEET: no source\.description, but fields are marked stated or assumed: /,
+  );
+  assert.throws(
+    () => ev(passing({ source: { ref: "x", built_from: "saved backtest" }, ruleSheet: sheet("n/a", { stop: { value: "200%", status: "stated" } }) })),
+    /^Error: BAD_RULE_SHEET: no source\.description, but fields are marked stated or assumed: stop$/,
+  );
+});

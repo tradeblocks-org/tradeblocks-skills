@@ -23,11 +23,11 @@
 // <author settings JSON> is the author run's Option Omega settings as a file (written
 // from a description, or saved from Option Omega, e.g. a get_saved_backtest response). Prints JSON on stdout; errors: "REASON: detail", exit 1.
 
-import { readFileSync, writeFileSync, mkdirSync, realpathSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, realpathSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COST_FIELDS, loadScenarios, resolveConfig } from "./triage-config.mjs";
-import { THRESHOLDS, fail, hasDescription, validateRuleSheet } from "./triage-rule-sheet.mjs";
+import { THRESHOLDS, fail, hasDescription, requireSource, validateRuleSheet } from "./triage-rule-sheet.mjs";
 
 const C1 = JSON.parse(readFileSync(THRESHOLDS, "utf8")).checks.C1;
 
@@ -471,6 +471,7 @@ export function laterStarts(from, through) {
 export function gate({ source, rule_sheet: rs }, def) {
   if (source?.built_from === "description" && !(typeof source.description === "string" && source.description.trim()))
     fail("BAD_RULE_SHEET", "built_from description needs source.description as text; a sha256 cannot be checked against a quote");
+  requireSource(rs, source);
   if (!hasDescription(source)) return;
   if (!["description", "saved backtest"].includes(source.built_from))
     fail("BAD_RULE_SHEET", `source.built_from must be "description" or "saved backtest", not ${JSON.stringify(source.built_from ?? null)}`);
@@ -659,6 +660,8 @@ export function main(argv, env = process.env) {
   const a = args(argv);
   if (!a["run-folder"]) fail("USAGE", "--settings and --run-folder are required");
   const folder = a["run-folder"], sheetPath = join(folder, "rule-sheet.json");
+  for (const role of ["author", "author_base", "naive", "cost_2x", "stop_tight", "stop_wide"])
+    rmSync(join(folder, `${role}.settings.json`), { force: true });
   const names = readIn(folder, "names.json", "BAD_NAMES");
   const label = safeLabel(names.author);
   if (!label) fail("BAD_NAMES", `${join(folder, "names.json")}: "author" (a short name for the author run) is required`);

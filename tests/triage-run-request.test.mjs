@@ -1363,3 +1363,52 @@ test("the source's names come from names.json and never reach a label, a command
   assert.throws(() => main(["--settings", s, "--run-folder", named(folder, "$()")]), /BAD_NAMES/);
   assert.throws(() => main(["--settings", s, "--author-label", "X", "--run-folder", folder]), /USAGE/);
 });
+
+test("missing source.description with stated or assumed rule-sheet fields fails closed with BAD_RULE_SHEET", () => {
+  const c1 = JSON.parse(readFileSync(join(SKILL, "thresholds.json"), "utf8")).checks.C1;
+  const assumed = Object.fromEntries([...c1.coreFields, ...c1.secondaryFields].map((f) => [f, { value: "x", status: "assumed" }]));
+  assert.throws(
+    () => rr.gate({ source: { ref: "x", built_from: "saved backtest" }, rule_sheet: assumed }, c1),
+    /^Error: BAD_RULE_SHEET: no source\.description, but fields are marked stated or assumed: /,
+  );
+  assert.throws(
+    () => rr.gate({ source: null, rule_sheet: { ...assumed, underlying: { value: "SPX", status: "stated" } } }, c1),
+    /^Error: BAD_RULE_SHEET: no source\.description, but fields are marked stated or assumed: /,
+  );
+  const allNa = Object.fromEntries([...c1.coreFields, ...c1.secondaryFields].map((f) => [f, { value: "x", status: "n/a" }]));
+  assert.doesNotThrow(() => rr.gate({ source: { ref: "x", built_from: "saved backtest" }, rule_sheet: allNa }, c1));
+});
+
+test("rerunning step 3 removes stale role settings files without touching other files in the folder", () => {
+  const g = gateRun(answered());
+  const sourceFile = join(g.folder, "source.settings.json");
+  // First run: off base costs with a stop -> writes all 6 role settings files.
+  writeFileSync(sourceFile, JSON.stringify(tomSettings()));
+  const first = g.run(["--settings", sourceFile]);
+  assert.deepEqual(first.runs.map((r) => r.role), ["author", "author_base", "naive", "cost_2x", "stop_tight", "stop_wide"]);
+  for (const role of ["author", "author_base", "naive", "cost_2x", "stop_tight", "stop_wide"])
+    assert.ok(existsSync(join(g.folder, `${role}.settings.json`)), `${role} written on first run`);
+
+  // Second run: matches base costs and has no stop -> only author, naive, cost_2x should remain.
+  const noStop = tomSettings();
+  Object.assign(noStop, COSTS.scenarios.base, { exitConditions: [{ maxProfit: 50 }] });
+  writeFileSync(sourceFile, JSON.stringify(noStop));
+  const second = g.run(["--settings", sourceFile]);
+  assert.deepEqual(second.runs.map((r) => r.role), ["author", "naive", "cost_2x"]);
+  for (const role of ["author", "naive", "cost_2x"])
+    assert.ok(existsSync(join(g.folder, `${role}.settings.json`)), `${role} written on second run`);
+  for (const role of ["author_base", "stop_tight", "stop_wide"])
+    assert.equal(existsSync(join(g.folder, `${role}.settings.json`)), false, `stale ${role}.settings.json must be removed`);
+  assert.ok(existsSync(sourceFile), "source.settings.json must not be removed");
+  assert.ok(existsSync(join(g.folder, "names.json")), "names.json must not be removed");
+
+  // Third run: fails gate/settings -> all 6 role settings files are removed, source/names/rule-sheet kept.
+  const { useExactDte, ...bad } = tomSettings();
+  writeFileSync(sourceFile, JSON.stringify(bad));
+  assert.throws(() => g.run(["--settings", sourceFile]), /^Error: BAD_SETTINGS:/);
+  for (const role of ["author", "author_base", "naive", "cost_2x", "stop_tight", "stop_wide"])
+    assert.equal(existsSync(join(g.folder, `${role}.settings.json`)), false, `${role}.settings.json must be removed on failed rerun`);
+  assert.ok(existsSync(sourceFile), "source.settings.json must not be removed on failed rerun");
+  assert.ok(existsSync(join(g.folder, "names.json")), "names.json must not be removed on failed rerun");
+  assert.ok(existsSync(join(g.folder, "rule-sheet.json")), "rule-sheet.json must not be removed on failed rerun");
+});

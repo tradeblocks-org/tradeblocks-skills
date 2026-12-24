@@ -25,7 +25,7 @@ import {
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { THRESHOLDS, fail, hasDescription, validateRuleSheet } from "./triage-rule-sheet.mjs";
+import { THRESHOLDS, fail, hasDescription, requireSource, validateRuleSheet } from "./triage-rule-sheet.mjs";
 
 export { THRESHOLDS, hasDescription, validateRuleSheet };
 
@@ -348,6 +348,7 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
   if (!runs.author)
     fail("NO_AUTHOR_RUN", "the author run is required for any triage");
   validateRuleSheet(results.ruleSheet, thresholds.checks.C1);
+  requireSource(results.ruleSheet, results.source);
   // C3: missing rule days come from the run the run request names (naive when the author skips rule days on purpose).
   const c3 = results.checks?.C3;
   if (typeof rr.c3MissingDaysRun === "string" && typeof c3?.missingRuleDayShare === "number" && c3.missingRuleDaysRun !== rr.c3MissingDaysRun)

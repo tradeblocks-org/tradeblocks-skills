@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { logLine, run } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-verdict.mjs";
 import { readConfig, loadScenarios } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-config.mjs";
 import { runRequest, settingsFiles, strategyAsBuilt } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-run-request.mjs";
+import { C8_STARTS, NET, c3Rule, size, triageCase, withRows } from "./triage-helpers.mjs";
 
 // One temp folder per test file, removed after the file's tests.
 const ROOT = mkdtempSync(join(tmpdir(), "v11-"));
@@ -252,4 +253,103 @@ test("rows shaped like the c8Sql output (run_sql gives dates as YYYY-MM-DD strin
   assert.deepEqual(asQueried.report.checks.C8, frozen("A8").report.checks.C8);
   // The old column names are refused with a message naming the expected keys.
   assert.throws(copy((s) => s.map((x) => ({ start: x.startDate, pl: x.netPl }))), /^Error: BAD_RESULTS: C8 .*"startDate".*"netPl"/);
+});
+
+// --- individual C8 and C9 rules (each tested alone so loosening any one rule fails a test) ---
+
+const { passing, request, ev } = triageCase({
+  c3: () => ({ entries: withRows([{ dateOpened: "2020-01-06", expiry: "2020-01-06", expected: "2020-01-06", backExpiry: null }]), missingRuleDayShare: 0 }),
+  rule: c3Rule(0, 1, "exact"),
+});
+
+test("C8 rules individually: minLaterStartPl <= 0 caps even with healthy latest start, and latestStartAvgMonthShare < 0.5 caps even when every start is positive", () => {
+  // Baseline: all later starts positive and latest start avgMonthShare >= 0.5 -> pass.
+  assert.equal(ev(passing()).checks.C8.outcome, "pass");
+  assert.equal(ev(passing()).verdict, "continue");
+
+  // Rule 1 alone: minLaterStartPl <= 0 (at 0 and negative) while latestStartAvgMonthShare >= 0.5.
+  for (const earlyPl of [0, -100]) {
+    const c = passing();
+    c.checks.C8 = { starts: [
+      { startDate: C8_STARTS[0], netPl: earlyPl },
+      { startDate: C8_STARTS[1], netPl: 4000 },
+      { startDate: C8_STARTS[2], netPl: 4000 },
+    ] };
+    const r = ev(c);
+    assert.ok(r.checks.C8.metrics.latestStartAvgMonthShare >= 0.5, `latest start healthy (${earlyPl})`);
+    assert.equal(r.checks.C8.outcome, "cap", `minLaterStartPl ${earlyPl} must cap`);
+    assert.equal(r.verdict, "unclear");
+  }
+  // Just above 0 passes when latest start is healthy.
+  const justPos = passing();
+  justPos.checks.C8 = { starts: [
+    { startDate: C8_STARTS[0], netPl: 1 },
+    { startDate: C8_STARTS[1], netPl: 4000 },
+    { startDate: C8_STARTS[2], netPl: 4000 },
+  ] };
+  assert.equal(ev(justPos).checks.C8.outcome, "pass");
+
+  // Rule 2 alone: every start > 0 (minLaterStartPl > 0), but latestStartAvgMonthShare < 0.5.
+  // Full RANGE is 1460 days, latest start 2021-07-01..2023-12-31 is 913 days; 0.5 share of netPl 6000 is 1876.03.
+  const lowShare = passing();
+  lowShare.checks.C8 = { starts: [
+    { startDate: C8_STARTS[0], netPl: 4000 },
+    { startDate: C8_STARTS[1], netPl: 4000 },
+    { startDate: C8_STARTS[2], netPl: 1875 },
+  ] };
+  const rLow = ev(lowShare);
+  assert.ok(rLow.checks.C8.metrics.minLaterStartPl > 0);
+  assert.ok(rLow.checks.C8.metrics.latestStartAvgMonthShare < 0.5);
+  assert.equal(rLow.checks.C8.outcome, "cap");
+  assert.equal(rLow.verdict, "unclear");
+
+  // Just at/above 0.5 passes.
+  const okShare = passing();
+  okShare.checks.C8 = { starts: [
+    { startDate: C8_STARTS[0], netPl: 4000 },
+    { startDate: C8_STARTS[1], netPl: 4000 },
+    { startDate: C8_STARTS[2], netPl: 1877 },
+  ] };
+  assert.ok(ev(okShare).checks.C8.metrics.latestStartAvgMonthShare >= 0.5);
+  assert.equal(ev(okShare).checks.C8.outcome, "pass");
+});
+
+test("C9 rules individually: stopWidePl <= 0 rejects, and stopTightKeepShare < 0.5 or stopWideKeepShare < 0.5 caps", () => {
+  const withStops = (stopTight, stopWide) => {
+    const c = passing({
+      runs: { author: "a", naive: "n", cost_2x: "c", stop_tight: "st", stop_wide: "sw" },
+      captureIds: { author: "cap-a", naive: "cap-n", cost_2x: "cap-c", stop_tight: "cap-st", stop_wide: "cap-sw" },
+      runSizes: { a: size(), n: size(), c: size(), st: size(), sw: size() },
+      netPl: { ...NET, stop_tight: stopTight, stop_wide: stopWide },
+    });
+    return ev(c, request({}, { author_has_stop: true }));
+  };
+
+  // Baseline: both neighbours keep >= 50% of 6000 -> pass.
+  assert.equal(withStops(3000, 3000).checks.C9.outcome, "pass");
+  assert.equal(withStops(3000, 3000).verdict, "continue");
+
+  // Wide-stop loss rule alone (stopTight healthy): <= 0 rejects.
+  for (const widePl of [0, -100]) {
+    const r = withStops(4000, widePl);
+    assert.ok(r.checks.C9.metrics.stopTightKeepShare >= 0.5);
+    assert.equal(r.checks.C9.outcome, "reject", `stopWidePl ${widePl} must reject`);
+    assert.equal(r.verdict, "reject");
+  }
+
+  // Tight-stop keep-share rule alone (both positive, wide healthy): < 0.5 caps.
+  const tightLow = withStops(2999, 4000);
+  assert.ok(tightLow.checks.C9.metrics.stopTightPl > 0);
+  assert.ok(tightLow.checks.C9.metrics.stopTightKeepShare < 0.5);
+  assert.ok(tightLow.checks.C9.metrics.stopWideKeepShare >= 0.5);
+  assert.equal(tightLow.checks.C9.outcome, "cap");
+  assert.equal(tightLow.verdict, "unclear");
+
+  // Wide-stop keep-share rule alone (both positive, tight healthy): < 0.5 caps.
+  const wideLow = withStops(4000, 2999);
+  assert.ok(wideLow.checks.C9.metrics.stopWidePl > 0);
+  assert.ok(wideLow.checks.C9.metrics.stopWideKeepShare < 0.5);
+  assert.ok(wideLow.checks.C9.metrics.stopTightKeepShare >= 0.5);
+  assert.equal(wideLow.checks.C9.outcome, "cap");
+  assert.equal(wideLow.verdict, "unclear");
 });

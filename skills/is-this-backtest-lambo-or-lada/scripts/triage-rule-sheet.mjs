@@ -36,6 +36,12 @@ export function validateRuleSheet(ruleSheet, c1) {
   }
 }
 
+export function requireSource(ruleSheet, source) {
+  if (hasDescription(source)) return;
+  const claimed = Object.entries(ruleSheet ?? {}).filter(([, e]) => e?.status !== "n/a").map(([f]) => f);
+  if (claimed.length) fail("BAD_RULE_SHEET", `no source.description, but fields are marked stated or assumed: ${claimed.join(", ")}`);
+}
+
 export const hasDescription = (source) =>
   !!source &&
   ((typeof source.description === "string" &&
