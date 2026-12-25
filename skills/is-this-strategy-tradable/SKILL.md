@@ -31,7 +31,7 @@ Each step's tools, options, outputs and not-run rules: [references/dd.md](refere
 - [ ] 2 Plateau (optimizer + is-this-optimum-real) and filters (is-this-filter-real): before step 1, its grid cells add to the hurdle N; `dd-grade.mjs trials` prints N and the trial variance for step 1
 - [ ] 1 Statistics: P1 on raw, excess over naive, excess on cost_2x
 - [ ] 3 Fill audit: one audit_fills call, its head and sample fields saved (references/dd.md step 3; the cost grid comes from the triage)
-- [ ] 4 Robustness (P2 alpha, single-tape diagnostics as compact summaries, stress windows)
+- [ ] 4 Robustness (P2 alpha, single-tape diagnostics as compact summaries, stress windows; Greeks only if the user wants them, asked last with the estimated time)
 - [ ] 5 Portfolio fit (only with a portfolio block)
 - [ ] 6 grade -> read report.md -> log
 ```
