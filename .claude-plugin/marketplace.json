@@ -29,7 +29,8 @@
         "./skills/is-this-filter-real",
         "./skills/vrp-daily",
         "./skills/option-archive-import",
-        "./skills/is-this-backtest-lambo-or-lada"
+        "./skills/is-this-backtest-lambo-or-lada",
+        "./skills/is-this-strategy-tradable"
       ]
     }
   ]

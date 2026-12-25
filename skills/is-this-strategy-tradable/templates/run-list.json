@@ -1,0 +1,5 @@
+[
+  { "name": "dte sweep", "kind": "optimization", "settingsFile": "author_base.settings.json", "axes": ["dte"], "why": "plateau around the author DTE: the author_base settings unchanged, the DTE swept over the plan neighbourhood" },
+  { "name": "exit 1 DTE", "kind": "backtest", "settingsFile": "exit1.settings.json", "why": "rule variant the analysis needs" },
+  { "name": "optimum check dte: centre", "kind": "scratch", "settingsFile": "dte-centre.settings.json", "why": "scratch run of the optimum check: the author_base settings with the centre cell's DTE" }
+]

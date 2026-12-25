@@ -1,0 +1,27 @@
+{
+  "case": "synthetic",
+  "checks": {
+    "C6": {
+      "windowNetPl": [
+        {
+          "name": "covid_crash",
+          "start": "2020-02-19",
+          "end": "2020-03-23",
+          "netPl": -1500
+        },
+        {
+          "name": "bear_2022",
+          "start": "2022-01-03",
+          "end": "2022-10-12",
+          "netPl": 400
+        },
+        {
+          "name": "vix_aug_2024",
+          "start": "2024-08-01",
+          "end": "2024-08-15",
+          "netPl": -300
+        }
+      ]
+    }
+  }
+}

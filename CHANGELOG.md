@@ -12,6 +12,10 @@
   - Scripts in the skill folder compute the checks, not the model: `triage-config.mjs` checks the local config, `triage-run-request.mjs` writes the runs and their Option Omega settings, `triage-verdict.mjs` applies the thresholds and writes the summary, one log line and `handover.json`.
   - The skill runs the backtests through the official Option Omega MCP connector after the user's ok, captures them with `oo-capture` and imports them into one block. It ships no costs of its own, only a labelled example scenario used after the user confirms it. Names from the source never reach a command line or a query.
   - Requires TradeBlocks 4.8.0. On an older server the checks that need its tools are reported as not run. Contributed by [@carstenf](https://github.com/carstenf) (#26).
+- **`is-this-strategy-tradable` (new).** Due diligence of an option strategy after `is-this-backtest-lambo-or-lada`: probabilistic and deflated Sharpe of the excess over the naive version, a plateau test at the author's settings, filter tests, a cost grid and fill audit, robustness diagnostics, portfolio fit, an evidence grade A/B/C and a report. It starts from the triage's `handover.json`, reuses the triage's runs and captures and reruns none.
+  - The plan is frozen before the first number is read, and no Option Omega run starts without the user's ok. The deflated Sharpe counts the vendor's trials plus every cell swept in the due diligence.
+  - TradeBlocks computes the statistics; the scripts gate, freeze and grade. All hurdles are in `thresholds.json`; they are draft values, not calibrated on real strategies. Liquidity at size is not tested. The report rates evidence and says that it is not advice.
+  - Needs `get_sharpe_inference`, `get_benchmark_alpha` and `audit_fills` on the TradeBlocks server. On an older server the items that need them are reported as not run, which keeps the grade at B or below. Contributed by [@carstenf](https://github.com/carstenf).
 
 ### Fixed
 

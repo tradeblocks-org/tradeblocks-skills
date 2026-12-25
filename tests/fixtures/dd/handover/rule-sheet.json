@@ -1,0 +1,81 @@
+{
+  "source": {
+    "ref": "synthetic DD test case",
+    "built_from": "description",
+    "description": "SPX 30 DTE put credit spread, 16 delta short, 25 points wide, every Wednesday 10:30 ET, take profit 50 %."
+  },
+  "rule_sheet": {
+    "underlying": {
+      "value": "SPX",
+      "status": "stated",
+      "quote": "SPX"
+    },
+    "structure": {
+      "value": "put credit spread",
+      "status": "stated",
+      "quote": "put credit spread"
+    },
+    "legs": {
+      "value": "short put 16 delta, 25 wide",
+      "status": "stated",
+      "quote": "short put 16 delta, 25 wide"
+    },
+    "dte": {
+      "value": "30",
+      "status": "stated",
+      "quote": "30"
+    },
+    "entry_time": {
+      "value": "10:30 ET",
+      "status": "stated",
+      "quote": "10:30 ET"
+    },
+    "days_traded": {
+      "value": "Wednesday",
+      "status": "stated",
+      "quote": "Wednesday"
+    },
+    "stop": {
+      "value": "none",
+      "status": "stated",
+      "quote": "none"
+    },
+    "exit": {
+      "value": "take profit 50 %",
+      "status": "stated",
+      "quote": "take profit 50 %"
+    },
+    "date_range": {
+      "value": "2019-01-02 to 2024-12-31",
+      "status": "stated",
+      "quote": "2019-01-02 to 2024-12-31"
+    },
+    "entry_filters": {
+      "value": "none",
+      "status": "stated",
+      "quote": "none"
+    },
+    "reentry": {
+      "value": "none",
+      "status": "assumed",
+      "quote": "none"
+    },
+    "sizing": {
+      "value": "1 contract",
+      "status": "stated",
+      "quote": "1 contract"
+    },
+    "fills": {
+      "value": "not stated",
+      "status": "assumed",
+      "quote": "not stated"
+    },
+    "stop_mode": {
+      "value": "n/a",
+      "status": "n/a",
+      "quote": ""
+    }
+  },
+  "variants_tried": 1,
+  "vendor_numbers": {}
+}

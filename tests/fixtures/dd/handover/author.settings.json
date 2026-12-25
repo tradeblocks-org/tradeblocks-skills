@@ -1,0 +1,50 @@
+{
+  "underlying": "SPX",
+  "legs": [
+    {
+      "id": "short",
+      "daysToExpiration": 30,
+      "quantity": 1,
+      "type": "Put",
+      "buySell": "Sell",
+      "metricType": "Delta",
+      "delta": 16,
+      "strikeOffset": 0
+    },
+    {
+      "id": "long",
+      "daysToExpiration": 30,
+      "quantity": 1,
+      "type": "Put",
+      "buySell": "Buy",
+      "metricType": "ChildLeg",
+      "delta": 16,
+      "strikeOffset": 0,
+      "parentId": "short",
+      "parentStrikeOffset": -25
+    }
+  ],
+  "strikeOffsetType": "CurrentPrice",
+  "useExactDte": true,
+  "allocationPercentage": 0,
+  "maxContractsPerTrade": 1,
+  "ignoreMarginRequirements": true,
+  "weeklyEntries": [
+    "Wednesday"
+  ],
+  "entryTime": "10:30",
+  "exitConditions": [
+    {
+      "id": "x1",
+      "legIds": [],
+      "maxProfit": 50,
+      "profitType": "Percentage",
+      "maxLoss": null,
+      "lossType": "Percentage",
+      "useIntraMinuteStop": true
+    }
+  ],
+  "rangeStart": "2019-01-02",
+  "rangeEnd": "2024-12-31",
+  "startingFunds": 100000
+}
