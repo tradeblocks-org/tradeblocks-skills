@@ -150,3 +150,22 @@ test("a DD with no new runs grades without run-list.json and states 0 runs", () 
   assert.ok(!existsSync(join(c.dd, "run-list.json")));
   assert.match(readFileSync(join(c.dd, "report.md"), "utf8"), /this DD: 0 run\(s\) used \(none\)/);
 });
+
+test("grade A needs at least half of the fill-audit sample checked: 1 of 48 is not enough, exactly half is", () => {
+  const withCounts = (sampled, quoted) => {
+    const r = gradeA(), { sample, ...head } = r.step3.fillAudit;
+    r.step3.fillAudit = { ...head, artifacts: [], counts: { sampled, quoted, notQuoted: sampled - quoted, outsideQuotes: 0, artifacts: 0, settledExits: 0 } };
+    const { g, grade } = graded(startedCase(), { trackRecord: "audited", res: r });
+    assert.equal(g.code, 0, g.text);
+    return grade;
+  };
+  const few = withCounts(48, 1);
+  assert.equal(few.gradeA.fillAudit, false);
+  assert.equal(few.grade, "B");
+  assert.match(few.notRun.find((n) => n.item === "fillAuditNoLegQuotes").reason, /47 of 48 .*only 2\.1% checked, grade A needs at least 50%/);
+  assert.equal(withCounts(48, 23).gradeA.fillAudit, false);
+  const half = withCounts(48, 24);
+  assert.equal(half.gradeA.fillAudit, true);
+  assert.equal(half.grade, "A");
+  assert.doesNotMatch(half.notRun.find((n) => n.item === "fillAuditNoLegQuotes").reason, /grade A needs/);
+});

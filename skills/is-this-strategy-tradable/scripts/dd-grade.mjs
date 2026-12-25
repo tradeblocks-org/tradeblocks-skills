@@ -259,7 +259,7 @@ function grade(a) {
   for (const f of plan.filters ?? []) if (!(res.step2?.filters ?? []).some((x) => canonical(x?.filter) === canonical(f)))
     notRun.push({ step: 2, item: `filter ${typeof f === "string" ? f : canonical(f)}`, reason: "no is-this-filter-real verdict in step2.filters for this filter of the plan (skill absent or not run): not tested" });
   const realistic = hc.roles?.[hc.costGrid?.base] ?? {};
-  const { artifacts: fillArtifacts, share, settledExits } = fillAudit(res.step3?.fillAudit, notRun, hc.costNetPl?.base, realistic);
+  const { artifacts: fillArtifacts, share, settledExits, checkedEnough } = fillAudit(res.step3?.fillAudit, notRun, hc.costNetPl?.base, realistic);
   m.fillArtifactPlShare = share;
   step4(res.step4 ?? {}, notRun, report, realistic, hc.startingFunds);
   report.push(...settledExits);
@@ -292,7 +292,7 @@ function grade(a) {
     pairedC4: hc.triage?.C4?.outcome === "pass", // Lambo's paired test: CI low > 0, reliable interval, caller coverage
     dsrExcessAtHurdleCost2x: (dsrAt(s1.excessCost2x, "step1.excessCost2x") ?? 0) > 0.95,
     plateauVerdictPresent: axes.length > 0 && axes.every((x) => judged.some((p) => p.axis === x)) && labels.length === judged.length, // missing evidence keeps the grade at B or below (dd.md not-run rules)
-    fillAudit: !listed(notRun, "fillAudit"),
+    fillAudit: checkedEnough && !listed(notRun, "fillAudit"), // at least minCheckedShare of the sample was checked
   };
   const maxOf = (id) => S["6"].caps.find((c) => c.id === id).max;
   let g = Object.values(gradeA).every(Boolean) ? "A" : "B";
@@ -332,7 +332,7 @@ const listed = (notRun, item) => notRun.some((n) => n.item === item);
 /** audit_fills draws the sample inside the quote range, applies the artifact rule per leg
  *  and names the settled leg; the grade checks the head, reads its per-trade artifacts and counts, lists the rest. */
 function fillAudit(fa, notRun, netPl, role) {
-  const none = { artifacts: [], share: 0, settledExits: [] };
+  const none = { artifacts: [], share: 0, settledExits: [], checkedEnough: false };
   if (fa == null) { if (!listed(notRun, "fillAudit")) notRun.push({ step: 3, item: "fillAudit", reason: "no fill audit in dd-results.json" }); return none; }
   // the audit is of the realistic role block, with the sample rule, tolerance and artifact rule of thresholds.json step 3.
   const F = S["3"].fillAudit, rule = { seed: F.seed, random: F.random, worstDays: F.worstDays, bestDays: F.bestDays }, art = { widthOverMid: F.artifact.widthOverMid, midJump: F.artifact.midJump };
@@ -361,12 +361,13 @@ function fillAudit(fa, notRun, netPl, role) {
     at: x.at, leg: x.leg, why: [].concat(x.why ?? []).map((w) => `${x.leg} ${w}`), pl: Number.isFinite(t.pl) ? t.pl : null, plShare: Number.isFinite(t.pl) && net ? t.pl / net : null, netPl: net })));
   // at an exit at expiry the expiring leg settles (no quote); the report names it and its value
   const settledExits = !sample ? (c.settledExits ? [`fill audit: ${c.settledExits} sampled exit(s) at expiry with a settled leg; audited the other legs' sale only`] : []) : sample.filter((t) => t.settledAtExit?.leg).map((t) => `fill audit ${t.dateOpened} to ${t.dateClosed}: exit at expiry, ${t.settledAtExit.leg} settled${Number.isFinite(t.settledAtExit.value) ? ` at ${t.settledAtExit.value}; audited the other legs' sale only` : " at an unknown value; the other legs' quote checked, their sale not compared"}`);
+  const checkedEnough = c.sampled > 0 && c.quoted / c.sampled >= F.minCheckedShare;
   if (!c.sampled) notRun.push({ step: 3, item: "fillAudit", reason: `the fill audit checked no trade (${inside} of ${total} trades inside the quote range ${q.from} to ${q.through}): not run` });
   else if (!c.quoted) notRun.push({ step: 3, item: "fillAudit", reason: `no sampled trade has a quote for every leg at entry and exit (${c.notQuoted} of ${c.sampled}): the fill audit checked nothing` });
-  else if (c.notQuoted) notRun.push({ step: 3, item: "fillAuditNoLegQuotes", reason: `${c.notQuoted} of ${c.sampled} sampled trades have a leg without a quote at entry or exit: not checked` });
+  else if (c.notQuoted) notRun.push({ step: 3, item: "fillAuditNoLegQuotes", reason: `${c.notQuoted} of ${c.sampled} sampled trades not checked (a leg without a quote at entry or exit, or every leg settled at expiry)${checkedEnough ? "" : `: only ${(100 * c.quoted / c.sampled).toFixed(1)}% checked, grade A needs at least ${100 * F.minCheckedShare}%`}` });
   if (total > inside)
     notRun.push({ step: 3, item: "fillAuditNotChecked", reason: `${total - inside} of ${total} trades (${(100 * (total - inside) / total).toFixed(1)}%) lie outside the quote range ${q.from} to ${q.through}: not checked` });
-  return { artifacts, share: artifactShare(flagged, netPl), settledExits };
+  return { artifacts, share: artifactShare(flagged, netPl), settledExits, checkedEnough };
 }
 
 /** each step-4 answer is a compact summary with exactly the fields thresholds.json step 4 names. */

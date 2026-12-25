@@ -159,6 +159,7 @@
         "bestDays": 10,
         "quotePartitions": {},
         "tolerancePerShare": 0.05,
+        "minCheckedShare": 0.5,
         "artifact": {
           "widthOverMid": 0.5,
           "midJump": 0.2,
@@ -166,7 +167,7 @@
         },
         "quotePartitionsNote": "only when an underlying's quotes are stored under other partition names: {\"<underlying>\": [\"<partition>\", ...]}; else its own name"
       },
-      "reason": "the cost grid and its net P/L come from the triage's runs, no new run; the audit draws its sample only from trades inside the quote range and reports the share outside as not checked; besides the random trades it takes every trade of the worst and the best closing days"
+      "reason": "the cost grid and its net P/L come from the triage's runs, no new run; the audit draws its sample only from trades inside the quote range and reports the share outside as not checked; besides the random trades it takes every trade of the worst and the best closing days. Grade A needs at least minCheckedShare of the sampled trades checked (counts.quoted / counts.sampled)"
     },
     "4": {
       "name": "Robustness",
@@ -346,7 +347,7 @@
           "outcome": "reject"
         }
       },
-      "reason": "any step 1 or 2 reject -> Reject, grade at most C. A and B need an audited or paper-independent record. A also needs: out-of-sample observations >= MinTRL of the excess, the triage's C4 passed, DSR of the cost_2x excess > 0.95 at N, a plateau verdict on every plan axis, and a fill audit that checked trades",
+      "reason": "any step 1 or 2 reject -> Reject, grade at most C. A and B need an audited or paper-independent record. A also needs: out-of-sample observations >= MinTRL of the excess, the triage's C4 passed, DSR of the cost_2x excess > 0.95 at N, a plateau verdict on every plan axis, and a fill audit that checked at least step 3 minCheckedShare of its sample",
       "forward": {
         "metric": "psrExcess",
         "sessions": "minTrl",
