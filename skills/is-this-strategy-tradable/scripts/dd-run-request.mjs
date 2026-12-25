@@ -13,7 +13,7 @@
 //           deviation's check id; reject -> refused (with the naive line when the triage gave one) -> D/start.json
 //   plan    --dd-folder D --from P   P + the deviations + vendorTrials from D/intake.json -> D/dd-plan.json; reused
 //           optimizations {name, kind, sourceDd} get their id and record from the source DD; refused once
-//           D/dd-results.json exists
+//           D/dd-results.json exists or a listed run ran
 //   runs    --dd-folder D --from L   L = [{name, kind, settingsFile, axes?}] -> D/run-list.json, unapproved, an
 //           optimization's ranges = the plan neighbourhood of its one axis; the runs an earlier list used stay counted
 //           (budget, used); refused once D/dd-results.json exists
@@ -182,6 +182,9 @@ function start(a) {
 function plan(a) {
   const st = started(a);
   if (existsSync(at(a, "dd-results.json"))) refuse(`dd-plan.json is frozen: ${at(a, "dd-results.json")} exists; a changed plan needs a new DD folder`);
+  // a run already started may have shown numbers: the plan precedes them
+  const ran = existsSync(at(a, "run-list.json")) ? readJson(at(a, "run-list.json")).used ?? [] : [];
+  if (ran.length) refuse(`dd-plan.json is frozen: ${ran.join(", ")} already ran; a changed plan needs a new DD folder`);
   const p = readJson(a.from, "write the plan from templates/dd-plan.json");
   const d0 = THRESHOLDS.steps["0"].defaults;
   for (const k of ["plateau", "filters"]) if (p[k] === undefined) refuse(`the plan has no ${k}: see templates/dd-plan.json`);
@@ -210,7 +213,7 @@ function plan(a) {
   p.reused = reusedOf(a, p.reused ?? [], p.plateau, notes);
   writeJson(at(a, "dd-plan.json"), { ...p, vendorTrials, vendorTrialsAssumed, deviations: st.deviations, handoverSha256: hc.handoverSha256 });
   const bare = p.reused.filter((r) => !r.record).map((r) => r.name);
-  console.log(`ok: dd-plan.json written (vendor trials ${vendorTrials}${vendorTrialsAssumed ? ", assumed" : ""}, from intake.json${bare.length ? `; reused ${bare.join(", ")}: no optimum-check record in the source DD, its plateau will be listed not run` : ""}${notes.map((x) => `; ${x}`).join("")}); frozen once dd-results.json exists`);
+  console.log(`ok: dd-plan.json written (vendor trials ${vendorTrials}${vendorTrialsAssumed ? ", assumed" : ""}, from intake.json${bare.length ? `; reused ${bare.join(", ")}: no optimum-check record in the source DD, its plateau will be listed not run` : ""}${notes.map((x) => `; ${x}`).join("")}); frozen once a run may run or dd-results.json exists`);
 }
 
 const fmt = (r) => Array.isArray(r) ? `[${r.map((v) => typeof v === "string" ? v : JSON.stringify(v)).join(", ")}]` : JSON.stringify(r ?? null);

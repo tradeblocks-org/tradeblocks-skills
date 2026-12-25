@@ -111,8 +111,9 @@ test("a cell without a Sharpe counts in N, stays out of the variance and is name
   assert.deepEqual(grade.step2Cells.withoutSharpe, [{ optimization: "tp sweep", axis: "profitTarget", cells: [80] }]);
   assert.ok(grade.reported.some((x) => /tp sweep \(profitTarget\): cell 80 without a Sharpe: counted in N, left out of the trial variance/.test(x)), JSON.stringify(grade.reported));
   // fewer than 2 cells with a Sharpe: the variance is null and P1 uses its default
-  const d = startedCase(); ownUsed(d);
+  const d = startedCase();
   writeJson(join(d.root, "p.json"), { ...PLAN, reused: [] }); assert.equal(cli("dd-run-request.mjs", "plan", "--dd-folder", d.dd, "--from", join(d.root, "p.json")).code, 0);
+  ownUsed(d);
   const s = atHurdle(STRONG(), 139); s.step2 = { plateau: [{ axis: "dte", optimization: "own dte", grid: GRID, sharpe: { 35: 1 }, vendorCell: 35 }] };
   const h = graded(d, { res: s });
   assert.equal(h.g.code, 0, h.g.text);

@@ -47,3 +47,16 @@ test("the plan command refuses to rewrite the plan once results exist", () => {
   assert.match(r.text, /frozen|dd-results/);
   assert.equal(readFileSync(join(c.dd, "dd-plan.json"), "utf8"), frozen);
 });
+
+test("the plan command refuses to rewrite the plan once a listed run may run: its numbers could have been seen", () => {
+  const c = startedCase(), from = join(c.root, "p.json"), rl = join(c.dd, "run-list.json");
+  writeJson(from, { ...PLAN, reused: [] });
+  const plan = () => cli("dd-run-request.mjs", "plan", "--dd-folder", c.dd, "--from", from);
+  writeJson(rl, { approved: true, runs: [{ name: "dte sweep", kind: "optimization" }], earlier: [], used: [] });
+  assert.equal(plan().code, 0, "approved but nothing ran: the plan may change");
+  writeJson(rl, { ...readJson(rl), used: ["dte sweep"] });
+  const before = readFileSync(join(c.dd, "dd-plan.json"), "utf8"), r = plan();
+  assert.equal(r.code, 1, r.text);
+  assert.match(r.text, /dd-plan\.json is frozen: dte sweep already ran; a changed plan needs a new DD folder/);
+  assert.equal(readFileSync(join(c.dd, "dd-plan.json"), "utf8"), before);
+});
