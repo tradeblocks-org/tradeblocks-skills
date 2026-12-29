@@ -10,7 +10,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 
 import { evaluate, run, summary } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-verdict.mjs";
 import { runRequest } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-run-request.mjs";
-import { thresholds, fixtures, skill, withRows, c3Rule, triageCase, scenariosIn } from "./triage-helpers.mjs";
+import { thresholds, fixtures, skill, withRows, c3Rule, c5, triageCase, scenariosIn } from "./triage-helpers.mjs";
 
 const ROOT = mkdtempSync(join(tmpdir(), "triage-v12-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
@@ -224,7 +224,7 @@ test("exit-mix shift 12.5 % without a ClosingOrder profit exit -> C4-C9 run on t
 });
 
 test("a ClosingOrder profit exit whose share drops by more than 0.10 -> C4-C9 not run, verdict at most unclear; a rise or a drop at 0.10 does not stop", () => {
-  const withReject = (mix) => based(mix, { checks: { ...passing().checks, C5: { plWithoutBest5: -1, best10ShareOfTotal: 0.2, positiveYearShare: 1 } } });
+  const withReject = (mix) => based(mix, { checks: { ...passing().checks, C5: c5(-1, 0.2) } });
   const r = ev(withReject(), offBase(true));
   assert.equal(r.exitMix.status, "changed");
   for (const id of ["C4", "C5", "C6", "C7", "C8"]) assert.equal(r.checks[id].status, "not_run", id);
@@ -280,7 +280,7 @@ function validHandover(h, report, folder) {
     assert.equal(x.settingsFile, `${role}.settings.json`);
   }
   assert.deepEqual(roles.filter((role) => h.runs[role].realistic === true), [Object.keys(report.runs).find((role) => report.runs[role] === report.costBasis.checkedRun)]);
-  assert.deepEqual(Object.keys(h.checks), ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"]);
+  assert.deepEqual(Object.keys(h.checks), ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"]);
   for (const [id, c] of Object.entries(h.checks)) {
     assert.ok(OUTCOMES.includes(c.outcome), `${id}: ${c.outcome}`);
     assert.ok("metrics" in c && "threshold" in c, id);

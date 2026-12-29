@@ -263,6 +263,9 @@ export function stopFromQuote(rs) {
   fail("BAD_RULE_SHEET", `stop is stated with ${JSON.stringify(q)}: a multiple without loss, credit, premium, price or spread wording is not stated; mark stop assumed (from-description rule 3)`);
 }
 
+/** Does the patch change a field that does something in `now`? An off value against a missing or 0 one is no change; exitAtDte 0 is an exit on the expiry day. */
+const changesLever = (patch, now = {}) => Object.entries(patch).some(([k, v]) => !same(v, now[k]) && (v || now[k] || (k === "exitAtDte" && now[k] === 0)));
+
 /** author_base is the realistic run unless the author run is on the base costs and intra-minute. */
 export const realisticIsBase = (flags) => !flags.author_costs_match_base || flags.author_without_intra_minute;
 
@@ -326,7 +329,9 @@ export function runRequest(settings, scenarios, authorLabel, ruleSheet = {}, sou
   }
   // Naive has no stop left, so no intra-minute stop either.
   const n = naiveChanges(p);
-  runs.push({
+  // Nothing to switch off: the strategy already is its own naive version. No naive run; C4 asks whether its gain is above zero.
+  flags.author_is_naive = !n.reviewByHand.length && !changesLever(n.set, p) && !n.exitConditions.some((g, i) => changesLever(g, p.exitConditions[i]));
+  if (!flags.author_is_naive) runs.push({
     role: "naive",
     label: `${authorLabel} naive`,
     set: { ...base, ...n.set },
@@ -403,8 +408,11 @@ function c3Rule(p) {
   const times = (p.useFloatingEntryTime ? [p.minEntryTime, p.maxEntryTime] : [p.entryTime, ...(p.additionalEntryTimes ?? [])]).filter(Boolean).map((t) => t.slice(0, 5)).sort();
   if (isSet(p.monthlyEntryDay) || isSet(p.specificEntryDays) || days.includes(undefined))
     return { c3Rule: null, c3RuleNotRun: "monthly or listed entry days: get_rule_calendar takes weekdays only" };
+  const dtes = [...new Set(p.legs.map((l) => l.daysToExpiration))].sort((a, b) => a - b);
   return { c3Rule: {
-    rule: { entryWeekdays: days.length === 0 || days.length === 5 ? "daily" : [...new Set(days)].sort(), dte: Math.min(...p.legs.map((l) => l.daysToExpiration)),
+    rule: { entryWeekdays: days.length === 0 || days.length === 5 ? "daily" : [...new Set(days)].sort(), dte: dtes[0],
+      // Every leg's DTE: with exact DTE a holiday on any of them made the trade impossible.
+      ...(dtes.length > 1 ? { legDtes: dtes } : {}),
       selection: p.useExactDte ? "exact" : "firstAtLeast", entryWindow: { from: times[0], to: times.at(-1) } },
     dateRange: { start: p.rangeStart, end: p.rangeEnd }, recordEnd: p.rangeEnd,
   } };
@@ -549,7 +557,7 @@ const unitOf = (k) => (/^entry.*(Move|Gap)/.test(k) ? `entry${/Vix/.test(k) ? "V
 const withUnit = (p) => ([k, v]) => { const u = unitOf(k); return [k, u ? `${JSON.stringify(v)} (${u} ${p[u] == null ? "not stated" : JSON.stringify(p[u])})` : v, !!u]; };
 
 /** The author settings in plain words, one renderer for strategy-as-built.md and the rule sheet written for a saved backtest. */
-function plain(p) {
+export function plain(p) {
   const byId = Object.fromEntries(p.legs.map((l) => [l.id, l])), tag = (l) => `${l.buySell[0]} ${l.type[0]}`, side = (v) => `${Math.abs(v)} ${v >= 0 ? "above" : "below"}`;
   const name = (l) => (l ? (p.legs.filter((o) => tag(o) === tag(l)).length > 1 ? `${tag(l)} ${l.id}` : tag(l)) : "?"), names = (ids) => ids.map((id) => name(byId[id])).join(", ");
   const strike = (l) => ({

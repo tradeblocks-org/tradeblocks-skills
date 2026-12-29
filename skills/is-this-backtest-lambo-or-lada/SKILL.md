@@ -1,10 +1,10 @@
 ---
 name: is-this-backtest-lambo-or-lada
-description: Triage of a third-party option strategy on SPX, or another underlying with its own base cost scenario (refused otherwise), from its description or an existing Option Omega backtest - continue, reject or unclear from fixed checks (baseline vs. naive version, top-day dependence, stress, 2x slippage, sample size and fixed size, expiry calendar, fidelity to the source) and fixed thresholds, on the user's own base costs. Use when someone asks whether a published or shared options strategy or backtest is worth a closer look, "lambo or lada" or "is this backtest real", with the strategy given as a description (typed, a file, or text from a link) or a saved Option Omega backtest.
-compatibility: Requires the TradeBlocks MCP server (4.8.0 or later) with the tools and options in thresholds.json (requires); checks whose tool or option is missing are reported as not run. Node.js for the scripts. The official Option Omega MCP connector (the skill runs the backtests after the user's ok) and oo-capture.
+description: Triage of a third-party option strategy on SPX, or another underlying with its own base cost scenario (refused otherwise), from its description or an existing Option Omega backtest - continue, reject or unclear from fixed checks (baseline vs. naive version, top-day dependence, decline over the years, stress, 2x slippage, sample size and fixed size, expiry calendar, fidelity to the source) and fixed thresholds, on the user's own base costs. Use when someone asks whether a published or shared options strategy or backtest is worth a closer look, "lambo or lada" or "is this backtest real", with the strategy given as a description (typed, a file, or text from a link) or a saved Option Omega backtest.
+compatibility: Requires the TradeBlocks MCP server (4.8.0 or later) with the tools and options in thresholds.json (requires); checks whose tool or option is missing are reported as not run. C10 and the intervals need get_trade_inference, a TradeBlocks version after 4.8.0. Node.js for the scripts; Python 3.9+ with matplotlib is optional, only for PNG pictures. The official Option Omega MCP connector (the skill runs the backtests after the user's ok) and oo-capture.
 metadata:
   author: carstenf
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Is this backtest Lambo or Lada?
@@ -31,8 +31,9 @@ Tick off this checklist:
 - [ ] 3. Run request (triage-run-request.mjs)
 - [ ] 4. Runs in the block, data check C2 C3 - a triggered C3 rule stops with "unclear"
 - [ ] 5. Gate C4 - may stop with "reject"
-- [ ] 6. Fragility checks C5 C6 C7 C8 C9 (all of them)
+- [ ] 6. Fragility checks C5 C6 C7 C8 C9 (all of them; C10 comes from step 4's trade inference)
 - [ ] 7. Verdict script, log line, summary
+- [ ] 8. Overview
 ```
 
 ### 1. Inputs and capabilities
@@ -55,19 +56,21 @@ A tool or option in `thresholds.json` → `requires` the server lacks (check eac
 
 ### 3. Run request
 
-Write `<run folder>/names.json` with your file tool, never with a shell command: `{ "author": "<short name of the author run>" }`, plus `"savedBacktest": "<its name>"` for a saved backtest without a description. Then run:
+Write `<run folder>/names.json` with your file tool, never with a shell command: `{ "author": "<short name of the author run>" }`, plus `"savedBacktest": "<its name>"` for a saved backtest without a description, plus `"published": "<YYYY-MM-DD>"` when the source shows when the rules were first made public (the date of the post or video; ask once if it is not there, leave it out when unknown): the overview then shows the gain before and since. Then run:
 
 ```
 node "${CLAUDE_SKILL_DIR}/scripts/triage-run-request.mjs" \
   --settings "<run folder>/source.settings.json" --run-folder "<run folder>"
 ```
 
-The run labels are `runs[].label` in its output (the author run first); use them exactly. It writes the runs still needed (`author_base`, the realistic run (step 1), `naive`, `cost_2x`; `stop_tight`, `stop_wide` when the author has a stop) to `run-request.json`, and per role, author included, the full Option Omega settings `<role>.settings.json`, and `strategy-as-built.md` (the author settings in Option Omega's run-summary layout). Run the settings files unchanged. On `NO_BASE_COSTS` (no base scenario for the strategy's underlying) show the message and stop until the user adds one; never scale another underlying's costs. On `REVIEW_BY_HAND` (a setting the script cannot switch off) no settings files are written; tell the user which. On `NOT_BUILDABLE` (a core field not stated) nothing is written: show the message word for word, ask for the listed fields, run nothing. Append the answers to the description (`User (<date>): …`), mark those fields `stated` with the answer as quote, write the answered values into `source.settings.json`, then rerun step 3. No number ("just use the middle") is no answer: end with "not triaged: the author's strategy is not defined". Details: [references/run-request.md](references/run-request.md). Show `strategy-as-built.md` word for word, then name the N runs (one Option Omega backtest each from the daily limit, saved to the user's Option Omega library); one ok confirms both, or the user corrects the source. Only after the ok, per settings file: `run_backtest` (never resend after a timeout — check Option Omega first), `save_backtest` named by its label, `oo-capture` of the run; then join the captured trade logs, import them as one block, count trades per label and write `plugin-result.json` ([references/runs.md](references/runs.md)). After the runs, say: "Open the saved backtest '<author label>' in Option Omega to compare its settings summary."
+The run labels are `runs[].label` in its output (the author run first); use them exactly. It writes the runs still needed (`author_base`, the realistic run (step 1), `naive`, `cost_2x`; no `naive` when the author settings already are the naive version, `flags.author_is_naive`; `stop_tight`, `stop_wide` when the author has a stop) to `run-request.json`, and per role, author included, the full Option Omega settings `<role>.settings.json`, and `strategy-as-built.md` (the author settings in Option Omega's run-summary layout). Run the settings files unchanged. On `NO_BASE_COSTS` (no base scenario for the strategy's underlying) show the message and stop until the user adds one; never scale another underlying's costs. On `REVIEW_BY_HAND` (a setting the script cannot switch off) no settings files are written; tell the user which. On `NOT_BUILDABLE` (a core field not stated) nothing is written: show the message word for word, ask for the listed fields, run nothing. Append the answers to the description (`User (<date>): …`), mark those fields `stated` with the answer as quote, write the answered values into `source.settings.json`, then rerun step 3. No number ("just use the middle") is no answer: end with "not triaged: the author's strategy is not defined". Details: [references/run-request.md](references/run-request.md). Show `strategy-as-built.md` word for word, then name the N runs (one Option Omega backtest each from the daily limit, saved to the user's Option Omega library); one ok confirms both, or the user corrects the source. Only after the ok, per settings file: `run_backtest` (never resend after a timeout — check Option Omega first), `save_backtest` named by its label, `oo-capture` of the run; then join the captured trade logs, import them as one block, count trades per label and write `plugin-result.json` ([references/runs.md](references/runs.md)). After the runs, say: "Open the saved backtest '<author label>' in Option Omega to compare its settings summary."
 
 ### 4. Runs in the block
 
 Read for step 7:
 - `netPl`: `get_statistics` (`riskFreeRateAnnualPct: 0`) per run → `{ "<role in plugin-result.json>": stats.netPl }`; from the author run's call also `authorWinRate` = `stats.winRate`.
+- `tradeInference`: `get_trade_inference` (defaults) per run → the answer unchanged under its role; for the realistic run also with `dateRange.start` = the last date of `run-request.json` `c8Starts` → `latestStart`. It gives C10, the interval lines, the record length for C5 and C4 of a strategy that is its own naive version. With `published` in `names.json` also `sincePublication`: `since` (`start` = that date) and `before` (`end` = the day before), `null` where there are no entries.
+- `yearlyNetPl` and `keyFigures` for the overview: from the `get_statistics` calls above the `yearlyNetPl` rows of the realistic and the naive run, and `winRate`, `avgWin`, `avgLoss`, `maxDrawdown` of the realistic run.
 - `runSizes`: `SELECT strategy, COUNT(*) AS trades, COUNT(DISTINCT date_opened || ' ' || time_opened) AS entries, COUNT(DISTINCT num_contracts) AS n, MIN(num_contracts) AS contracts FROM trades.trade_data WHERE block_id = '<block>' GROUP BY strategy` → `{ "<label>": { "n": n, "contracts": contracts, "entries": entries } }`.
 - `exitMix` (only with `author_base`): `SELECT reason_for_close AS reason, COUNT(*) AS n FROM trades.trade_data WHERE block_id = '<block>' AND strategy = '<label>' GROUP BY reason_for_close`, for the author run and for the realistic run (`author_base`) → `{ "author": {...}, "authorBase": {...} }`.
 
@@ -77,11 +80,13 @@ Then the data check, once all runs are in the block and before the gate:
 
 **C3 expiry calendar.** On the `author` run itself (a calendar check, independent of costs, so not the realistic run). `c3Rule` null: C3 is not run with `c3RuleNotRun` as reason. Then:
 - `entries`: `run_sql` (`query`, `limit`) with `run-request.json` `c3Sql`, only `<block_id>` replaced by the block id, and `limit: 1000` (above 1000 rows append `LIMIT 1000 OFFSET 1000`, `2000` … and join the pages) → its rows, unchanged (one per author entry day, front and back expiry: front-leg expiry, the expected one from the expiries seen in the block's runs, the row count). The script refuses rows fewer than that count, computes the mismatch share per year, flags years whose expected expiries miss the stated DTE by more than max(25 %, 5 days) on average and caps when they hold most trades.
-- `missingRuleDayShare`: `get_rule_calendar` with `c3Rule` passed unchanged (`rule`, `dateRange`, `recordEnd`) plus block and strategy → `missingRuleDays.share` of the run `run-request.json` names in `c3MissingDaysRun` (`naive` when the author uses entry filters or blackout days, else `author`); put that role in C3's `missingRuleDaysRun`. Without the naive run `null` with a `notRunReason`. Without `unobservableRuleDays` in the response that part is not run.
+- `missingRuleDayShare`: `get_rule_calendar` with `c3Rule` passed unchanged (`rule`, `dateRange`, `recordEnd`) plus block and strategy → `missingRuleDays.share` of the run `run-request.json` names in `c3MissingDaysRun` (`naive` when the author uses entry filters or blackout days, else `author`); put that role in C3's `missingRuleDaysRun`, and `impossibleRuleDays.count` in `impossibleRuleDays` (days on which no trade could be opened; TradeBlocks leaves them out of the share. An answer without that field: `null`). Without the naive run `null` with a `notRunReason`. Without `unobservableRuleDays` in the response that part is not run.
 
 If a C3 rule triggers, **stop with "unclear"**; this never rejects. A mismatch or missing rule days: the backtest is not the strategy, name the rule to fix. `sparseTradeShare` alone: the stated DTE is not attainable with the expiries seen for most of the record, a listing limit with no rule to fix. Background: [references/oo-observed-behaviour.md](references/oo-observed-behaviour.md).
 
 ### 5. Gate C4 - better than the naive version?
+
+`flags.author_is_naive` true in `run-request.json`: the strategy already is its own naive version. There is no naive run and nothing to fill in for C4; the verdict script asks whether the gain per trade after costs is above zero. Else:
 
 `paired_bootstrap_comparison` with `strategyA` = realistic run, `strategyB` = naive, `unobservedDays: "zero"`, `grid: "xnys"`, `seed`, `resamples` and `ciLevel` from `thresholds.json` → `bootstrap`, and `coverage` = `{ A: range, B: range }` with `range` from `run-request.json` as it is (`{ from, through }`; never from a daily log or the trades). Metrics: `point`, `ciLow = ci.low`, `ciHigh = ci.high`; record `coverageSource` as `c4Coverage.source`. Without caller coverage C4 is at most cap. If TradeBlocks refuses, C4 is not run with its message; never retry without `coverage`.
 
@@ -91,7 +96,7 @@ If `point <= 0` the realistic run does not beat its naive version: **reject**; t
 
 Run every check even after one fails.
 
-- **C5 top days.** `get_statistics` (realistic run, `topDays: [1, 5, 10]`) → `plWithoutBest5` = `pl` of the `n: 5` entry of `plWithoutBestDays`; `best10ShareOfTotal` = `shareOfTotal` of `n: 10`, as returned (a null returned by TradeBlocks without `notRunReason`); `positiveYearShare`.
+- **C5 top days.** `get_statistics` (realistic run, `topDays: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]`) → `plWithoutBestDays` rows unchanged and `positiveYearShare`. The script picks the number of days that fits the length of the record: 10 and 5, fewer under 400 closing days.
 - **C6 stress.** On the realistic run: `stress_test` (block) only lists the windows (`scenarios[].dateRange`; skip custom and `*_recovery`); per window `get_statistics` (`startDate`/`endDate`), not `stress_test`'s P&L, which sums all runs → `windowNetPl` = one `{ name, start, end, netPl }` per window (`name` and `dateRange` from `stress_test`, `netPl` = `stats.netPl`); leave out a window answered "No trades found". The script counts only windows fully inside the run request's `range`. If any call fails, C6 is **not run**.
 - **C7 costs, C9 stop neighbours.** Nothing beyond `netPl` (step 4).
 - **C8 start date.** Only when `run-request.json` `c8Starts` is not empty (a record under 30 months: no C8). `run_sql` with `run-request.json` `c8Sql`, only `<block_id>` replaced by the block id → its rows, unchanged, are `starts`.
@@ -106,7 +111,13 @@ node "${CLAUDE_SKILL_DIR}/scripts/triage-verdict.mjs" \
   --log "<verdictLog from step 1>" --summary "<run folder>/summary.md"
 ```
 
-The script computes C1, the C2 months, C3 and the C5–C9 metrics from these numbers, applies every threshold, cap, the C3 stop, the C4 gate, writes the summary and `handover.json` (all runs, the rule sheet and the check results, file names only, in the run folder) and appends one JSONL line with its sha256. Show the summary as written, plus at most two sentences; it ends with the line on `handover.json`.
+The script computes C1, the C2 months, C3 and the C5–C10 metrics from these numbers, applies every threshold, cap, the C3 stop, the C4 gate, writes the summary and `handover.json` (all runs, the rule sheet and the check results, file names only, in the run folder) and appends one JSONL line with its sha256. Show the summary as written, plus at most two sentences; it ends with the line on `handover.json`.
+
+### 8. Overview
+
+`node "${CLAUDE_SKILL_DIR}/scripts/triage-overview.mjs" --run-folder "<run folder>"` prints `overview.md` (the strategy as a list, the verdict, key figures, the gain since publication) and writes `overview.json`, the data of two pictures: every check with its result and limit (`checks`), and the net P&L per year (`netPlPerYear`). Start your answer with the printed text, word for word, then the pictures, then the summary. Draw the pictures if the client can, otherwise run `python3 "${CLAUDE_SKILL_DIR}/scripts/render_overview.py" "<run folder>/overview.json" "<run folder>"` (needs matplotlib), otherwise leave them out. The verdict never depends on a picture. If the overview fails, say so and show the summary alone.
+
+When the user then wants the naive version checked: a new triage in its own run folder, `naive.settings.json` as `source.settings.json`, and in `names.json` `savedBacktest` and `"naiveOf": "<name of the first run folder>"`; its runs need the user's ok as always.
 
 ## Interpretation
 
@@ -115,6 +126,8 @@ The script computes C1, the C2 months, C3 and the C5–C9 metrics from these num
 - The thresholds are draft values, not calibrated on real strategies; the summary says so, and so do you when asked how sure the verdict is.
 - Name each result's population and limit; never call a strategy "robust"; triage is not adjusted for variants tried.
 - The verdict rests on a single in-sample record.
+- **Intervals.** They show how far the gain per trade could move by chance alone; one that holds zero may be chance. They come from drawing blocks of entry days and are somewhat too narrow when many trades overlap. Beside C7, C8 and C9 they decide nothing.
+- **C10** is a straight line: one bad last year can tilt it, so look at the years picture. A fall that is less than 90 % likely is shown to be watched and does not count.
 
 ## What NOT to do
 

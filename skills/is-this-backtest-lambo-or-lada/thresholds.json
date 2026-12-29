@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "description": "Thresholds of the triage checks C1-C9 and the exit-mix guard: draft values from the requirements, checked for consistency on synthetic cases, not calibrated. Only this file is used; change values only here, with date and reason.",
+  "version": "1.3.0",
+  "description": "Thresholds of the triage checks C1-C10 and the exit-mix guard: draft values from the requirements, checked for consistency on synthetic cases, not calibrated. Only this file is used; change values only here, with date and reason.",
   "bootstrap": {
     "seed": 42,
     "resamples": 2000,
@@ -22,7 +22,8 @@
       ],
       "get_period_returns": [],
       "stress_test": [],
-      "run_sql": []
+      "run_sql": [],
+      "get_trade_inference": []
     },
     "description": "Minimum version, for information: an older server is detected by the tools and options below. A missing tool or option makes its check not run."
   },
@@ -126,7 +127,7 @@
       "sparseTolerancePct": 0.25,
       "sparseToleranceMinDays": 5,
       "changed": "2026-11-28",
-      "reason": "the expected expiry is the first expiry seen in the block's runs at or above the stated DTE; a year whose expected expiries miss the stated DTE on average by more than max(25 %, 5 days) is flagged (stated DTE not attainable, sparse listing) and left out of the mismatch share; cap when flagged years hold more than 50 % of the trades. Mismatch and missing-day values unchanged from 2026-11-19 (draft, checked on synthetic A1-A5, not tuned)"
+      "reason": "the expected expiry is the first expiry seen in the block's runs at or above the stated DTE; a year whose expected expiries miss the stated DTE on average by more than max(25 %, 5 days) is flagged (stated DTE not attainable, sparse listing) and left out of the mismatch share; cap when flagged years hold more than 50 % of the trades. Rule days on which no trade could be opened (exact expiry on a holiday, entry after an early close) are left out by get_rule_calendar (2026-12-30). Mismatch and missing-day values unchanged from 2026-11-19 (draft, checked on synthetic A1-A5, not tuned)"
     },
     "C4": {
       "name": "Edge is more than harvested premium (gate)",
@@ -146,21 +147,40 @@
           "unit": "USD/day"
         }
       ],
-      "changed": "2026-11-19",
-      "reason": "draft value from the requirements, checked on synthetic A1-A5, not tuned"
+      "changed": "2026-12-29",
+      "reason": "draft value from the requirements, checked on synthetic A1-A5, not tuned; authorIsNaive: a strategy without any optional lever has no simpler version to beat, so its gain per trade is held against doing nothing (0; the T-bill interest on the capital is earned either way)",
+      "authorIsNaive": {
+        "name": "Gain after costs is above zero (the strategy is its own naive version)",
+        "rules": [
+          {
+            "metric": "point",
+            "op": "<=",
+            "value": 0,
+            "outcome": "reject",
+            "unit": "USD/trade"
+          },
+          {
+            "metric": "ciLow",
+            "op": "<=",
+            "value": 0,
+            "outcome": "cap",
+            "unit": "USD/trade"
+          }
+        ]
+      }
     },
     "C5": {
       "name": "Result does not hang on a few days",
       "rules": [
         {
-          "metric": "plWithoutBest5",
+          "metric": "plWithoutBestHalf",
           "op": "<=",
           "value": 0,
           "outcome": "reject",
           "unit": "USD"
         },
         {
-          "metric": "best10Share",
+          "metric": "bestDaysShare",
           "op": ">",
           "value": 0.5,
           "outcome": "cap",
@@ -174,8 +194,8 @@
           "unit": "share"
         }
       ],
-      "changed": "2026-11-19",
-      "reason": "draft value from the requirements, checked on synthetic A1-A5, not tuned"
+      "changed": "2026-12-29",
+      "reason": "draft value from the requirements, checked on synthetic A1-A5, not tuned; the number of best days left out follows the record: 10, with fewer than 400 closing days 2.5 % of them (at least 3), and half of them for the reject rule, because on stable synthetic records (mean 0.2 standard deviations per trade) 10 days made more than half of the gain in 43 to 99 % of the records with 100 trades; with 3 days it is 9 to 25 %, most often for rare large winners"
     },
     "C6": {
       "name": "Strategy survives stress",
@@ -274,6 +294,27 @@
       ],
       "changed": "2026-11-22",
       "reason": "draft values from the requirements, checked on synthetic A1-A9, not tuned"
+    },
+    "C10": {
+      "name": "No likely decline over the years",
+      "rules": [
+        {
+          "metric": "declineP",
+          "op": "<",
+          "value": 0.2,
+          "outcome": "cap",
+          "unit": "p"
+        },
+        {
+          "metric": "goneP",
+          "op": "<",
+          "value": 0.05,
+          "outcome": "reject",
+          "unit": "p"
+        }
+      ],
+      "changed": "2026-12-29",
+      "reason": "draft values: p (two-sided) of a falling straight line through the gain per trade over time, 1 when it does not fall; below 0.2 a decline is at least 90 % likely (1 - p/2); goneP is the same p when the line also ends at or below zero, else 1: at least 97.5 % likely and the gain has gone. On stable synthetic records of 100 to 420 trades 6 to 10 % are capped and 1 to 4 % rejected; where the gain falls from 0.4 to -0.1 standard deviations over 420 trades 74 % are rejected and 20 % capped, over 235 trades 59 % and 30 %"
     }
   },
   "exitMix": {

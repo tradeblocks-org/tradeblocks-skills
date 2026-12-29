@@ -107,6 +107,7 @@ test("author costs off the base: the author run, author_base, naive, cost_2x", (
     author_has_stop: true,
     // No exit group with a ClosingOrder profit type.
     author_closing_order_profit_exit: false,
+    author_is_naive: false,
   });
   // The author has a stop (maxLoss 200), so the two stop neighbours follow.
   assert.deepEqual(
@@ -1127,6 +1128,7 @@ test("run-request.json carries the get_rule_calendar arguments as c3Rule; Monday
     legs: [{ type: "Call", buySell: "Sell", daysToExpiration: 7, metricType: "Delta", delta: 30 }, { type: "Call", buySell: "Buy", daysToExpiration: 14, metricType: "Delta", delta: 30 }] });
   assert.deepEqual(fl.rule.entryWindow, { from: "09:45", to: "15:15" });
   assert.equal(fl.rule.dte, 7);
+  assert.deepEqual(fl.rule.legDtes, [7, 14]);
   // A day rule the tool cannot take: no rule object, the reason named (C3 not run).
   const monthly = runRequest(settings({ weeklyEntries: [], monthlyEntryDay: "Friday", monthlyEntryOrdinal: 3 }), sc, "X");
   assert.equal(monthly.c3Rule, null);

@@ -29,7 +29,7 @@ import { THRESHOLDS, fail, hasDescription, requireSource, validateRuleSheet } fr
 
 export { THRESHOLDS, hasDescription, validateRuleSheet };
 
-export const SKILL_VERSION = "1.2.0";
+export const SKILL_VERSION = "1.3.0";
 // Content hash of this script: identifies the exact verdict logic in the log.
 const SCRIPT_SHA256 = createHash("sha256")
   .update(readFileSync(fileURLToPath(import.meta.url)))
@@ -37,7 +37,7 @@ const SCRIPT_SHA256 = createHash("sha256")
   .digest("hex");
 
 const COSTS_EXAMPLE = "costs: example (not your own)";
-const ORDER = ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"];
+const ORDER = ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"];
 // The runs besides the checked one that a check reads.
 const OTHER_ROLES = { C4: ["naive"], C7: ["cost_2x"], C9: ["stop_tight", "stop_wide"] };
 const months = (from, through) => (Date.parse(through) - Date.parse(from)) / 864e5 / 30.4375;
@@ -65,7 +65,7 @@ function startDateMetrics(c8, rr, fullPl) {
   };
 }
 // C2, C5-C7, C9 from the raw TradeBlocks numbers (the formulas live only here).
-const RAW = { C2: ["entries", "firstPeriod", "lastPeriod"], C5: ["plWithoutBest5", "best10ShareOfTotal", "positiveYearShare"], C6: ["windowNetPl"] };
+const RAW = { C2: ["entries", "firstPeriod", "lastPeriod"], C5: ["plWithoutBestDays", "positiveYearShare"], C6: ["windowNetPl"] };
 const month = (p) => (/^\d{4}-\d{2}$/.test(p) ? Number(p.slice(0, 4)) * 12 + Number(p.slice(5)) : NaN);
 function fromRaw(id, c, netPl, real, c2Months, range, realSize) {
   if (c?.notRun || !(id in RAW || id === "C7" || id === "C9")) return c;
@@ -88,9 +88,7 @@ function fromRaw(id, c, netPl, real, c2Months, range, realSize) {
       fail("BAD_RESULTS", `C2 entries ${c.entries} is not the runSizes entries of the realistic run (${realSize.entries}): copy it from there`);
     return { metrics: { entries: c.entries, months }, notRunReason: why };
   }
-  // TradeBlocks returns shareOfTotal null when the total is not positive: all of it rests on the best days; with a notRunReason it was not read.
-  if (id === "C5") return { metrics: { plWithoutBest5: c.plWithoutBest5, best10Share: c.best10ShareOfTotal ?? (why ? null : 1), positiveYearShare: c.positiveYearShare }, notRunReason: why,
-    ...(c.best10ShareOfTotal === null && !why ? { totalNotPositive: true } : {}) };
+  if (id === "C5") return { metrics: { positiveYearShare: c.positiveYearShare }, notRunReason: why };
   if (id === "C7") return { metrics: { cost2xPl: netPl.cost_2x, cost2xKeepShare: keep("cost_2x") } };
   if (id === "C9")
     return { metrics: { stopTightPl: netPl.stop_tight, stopWidePl: netPl.stop_wide, stopTightKeepShare: keep("stop_tight"), stopWideKeepShare: keep("stop_wide") } };
@@ -142,13 +140,16 @@ function c3FromRows(c, rr, def) {
   });
   const back = c.entries.filter((x) => x.backExpiry && x.backExpiry !== x.expiry).map((x) => days(x.dateOpened, x.backExpiry));
   const kept = years.filter((y) => !y.flagged);
+  // Rule days on which no trade could be opened; TradeBlocks has left them out of the share.
+  const impossible = c.impossibleRuleDays ?? null;
+  if (impossible !== null && !Number.isInteger(impossible)) fail("BAD_RESULTS", "C3 impossibleRuleDays is get_rule_calendar impossibleRuleDays.count, or null when the answer has none");
   return {
     metrics: { maxYearDteMismatchShare: Math.max(0, ...kept.map((y) => y.mismatch)), missingRuleDayShare: c.missingRuleDayShare,
       sparseTradeShare: years.filter((y) => y.flagged).reduce((s, y) => s + y.n, 0) / c.entries.length },
     notRunReason: c.notRunReason,
     c3: { years: years.map(({ year, flagged, effectiveDte, source }) => ({ year, flagged, effectiveDte, source })), statedDte: dte,
       effectiveDte: mean(c.entries.filter((x) => kept.some((y) => x.dateOpened.startsWith(String(y.year))) && exp(x)).map((x) => days(x.dateOpened, exp(x)))),
-      ...(back.length ? { backLegDte: mean(back) } : {}) },
+      ...(back.length ? { backLegDte: mean(back) } : {}), impossibleRuleDays: impossible },
   };
 }
 // The figures the source states (rule-sheet.json vendor_numbers) next to the author run's; report only.
@@ -160,6 +161,54 @@ function vendorLine(v, results, rr) {
   const size = results.runSizes?.[results.runs.author];
   const author = { trades: size?.entries ?? null, winRate: results.authorWinRate ?? null, netPl: results.netPl?.author ?? null, dateRange: `${rr.range.from} to ${rr.range.through}` };
   return Object.fromEntries(VENDOR.map((k) => [k, { stated: v?.[k]?.value ?? null, quote: v?.[k]?.quote ?? null, authorRun: author[k] }]));
+}
+// The checks beside which the gain per trade is shown with its interval, and whose.
+const PER_TRADE = { C4: ["naive"], C7: ["cost_2x"], C9: ["stop_tight", "stop_wide"] };
+/** C4's rules: against the naive version, or against zero when the strategy already is that version. */
+export const rulesOf = (id, def, alone) => (id === "C4" && alone ? { ...def, ...def.authorIsNaive } : def);
+const NO_STATS = (role) => `get_trade_inference of the ${role} run not read (tradeInference.${role})`;
+/** How many best days C5 leaves out: 10, in a record with fewer than 400 closing days 2.5 % of them, at least 3; half of them for the reject rule. */
+export function bestDays(closingDays) {
+  const all = Math.min(10, Math.max(3, Math.round(0.025 * closingDays)));
+  return { half: Math.floor(all / 2), all, closingDays };
+}
+/** C5 from the get_statistics plWithoutBestDays rows (topDays 1 to 10) at the numbers of days this record's length gives. */
+function withBestDays(supplied, raw, stats, realRole) {
+  if (!supplied?.metrics) return supplied;
+  if (!stats.bestDays) return { notRun: NO_STATS(realRole) };
+  const rows = raw.plWithoutBestDays, { half, all } = stats.bestDays;
+  const none = { ...supplied, bestDays: stats.bestDays, metrics: { plWithoutBestHalf: null, bestDaysShare: null, ...supplied.metrics } };
+  if (rows === null && supplied.notRunReason) return none;
+  const at = (n) => (Array.isArray(rows) ? rows.find((r) => r?.n === n) : undefined);
+  if (typeof at(half)?.pl !== "number" || at(all)?.shareOfTotal === undefined)
+    fail("BAD_RESULTS", `C5 plWithoutBestDays are the get_statistics rows unchanged ({ n, pl, shareOfTotal }) for topDays 1 to 10; this record needs n ${half} and ${all}`);
+  // TradeBlocks returns shareOfTotal null when the total is not positive: all of it rests on the best days.
+  const share = at(all).shareOfTotal;
+  return { ...none, metrics: { plWithoutBestHalf: at(half).pl, bestDaysShare: share ?? 1, ...supplied.metrics }, ...(share === null ? { totalNotPositive: true } : {}) };
+}
+/**
+ * The get_trade_inference answers in check-results.json tradeInference, per role plus latestStart: the gain per trade with
+ * its interval, the realistic run's trend and closing days. declineP is the two-sided p when the line falls, else 1; goneP is
+ * the same p when it also ends at or below zero, else 1. An answer whose net P&L is not the run's is refused.
+ */
+export function inference(results, realRole) {
+  const out = { perTrade: {}, trend: null };
+  for (const [key, x] of Object.entries(results.tradeInference ?? {})) {
+    if (x == null) continue;
+    if (![x.meanPerEntry, x.entries, x.closingDays].every(Number.isFinite) || ![x.ci?.low, x.ci?.high].every((v) => v === null || Number.isFinite(v)) || x.trend === undefined)
+      fail("BAD_RESULTS", `tradeInference.${key} is the get_trade_inference answer unchanged ({ entries, closingDays, netPl, meanPerEntry, ci, trend, ... })`);
+    if (typeof results.netPl?.[key] === "number" && Math.abs(results.netPl[key] - x.netPl) > 0.01)
+      fail("BAD_RESULTS", `tradeInference.${key} has a net P&L of ${x.netPl}, get_statistics ${results.netPl[key]}: it is not the answer for that run's whole record`);
+    const per = { mean: x.meanPerEntry, low: x.ci.low, high: x.ci.high, trades: x.entries };
+    if (key === "latestStart") out.latestStart = per;
+    else out.perTrade[key] = per;
+    if (key !== realRole) continue;
+    out.bestDays = bestDays(x.closingDays);
+    const t = x.trend, falls = t && t.slopePerYear < 0;
+    if (t) out.trend = { slopePerYear: t.slopePerYear, endOfLine: t.endOfLine, p: t.pValue, declineP: falls ? t.pValue : 1, goneP: falls && t.endOfLine <= 0 ? t.pValue : 1 };
+    else out.trendNotRun = `${x.entryDays} entry days, ${x.minEntryDays} needed for a trend`;
+  }
+  return out;
 }
 const SEVERITY = { pass: 0, cap: 1, reject: 2 };
 const OPS = {
@@ -402,9 +451,15 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
   const realRole = realisticBase ? "author_base" : "author";
   const c2 = fromRaw("C2", results.checks?.C2, netPl, realRole, undefined, rr.range, results.runSizes[costBasis.checkedRun]);
   const rows = {};
+  // Already its own naive version: nothing simpler to beat, so C4 asks whether its gain after costs is above zero.
+  const alone = rr.flags.author_is_naive === true;
+  const stats = inference(results, realRole);
   for (const id of ORDER) {
-    const def = thresholds.checks[id];
-    let supplied = id === "C2" ? c2 : id === "C3" ? c3FromRows(results.checks?.C3, rr, def) : fromRaw(id, results.checks?.[id], netPl, realRole, c2?.metrics?.months, rr.range);
+    const def = rulesOf(id, thresholds.checks[id], alone);
+    const zeroGate = id === "C4" && alone, own = stats.perTrade[realRole];
+    let supplied = zeroGate ? (own ? { metrics: { point: own.mean, ciLow: own.low, ciHigh: own.high }, notRunReason: "too few trades for an interval" } : { notRun: NO_STATS(realRole) })
+      : id === "C10" ? (stats.trend ? { metrics: stats.trend } : { notRun: NO_STATS(realRole) }) : id === "C2" ? c2 : id === "C3" ? c3FromRows(results.checks?.C3, rr, def) : fromRaw(id, results.checks?.[id], netPl, realRole, c2?.metrics?.months, rr.range);
+    if (id === "C5") supplied = withBestDays(supplied, results.checks?.C5, stats, realRole);
     // C2 fixed size: the realistic run's distinct contract counts from runSizes.
     const checkedSize = results.runSizes[costBasis.checkedRun];
     if (id === "C2" && supplied?.metrics)
@@ -413,9 +468,9 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
     let row;
     // Off the base costs without author_base, every cost-dependent check would
     // compare runs at different costs: not run (C2 and C3 do not depend on costs).
-    const costDependent = ["C4", "C5", "C6", "C7", "C8", "C9"].includes(id);
+    const costDependent = ["C4", "C5", "C6", "C7", "C8", "C9", "C10"].includes(id);
     // The first run this check needs that is missing, not read or not at the realistic run's size.
-    const gap = (OTHER_ROLES[id] ?? []).map((role) => {
+    const gap = (zeroGate ? [] : OTHER_ROLES[id] ?? []).map((role) => {
       const size = results.runSizes[runs[role]];
       if (!runs[role]) return `${role} run missing`;
       if (size === undefined) return `contract counts of the ${role} run not read`;
@@ -429,6 +484,8 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
     } else if (id === "C8" && rr.c8Starts.length === 0) {
       // C2 accepts 24 months, so a shorter record is listed as not tested, never capped.
       row = { status: "skipped", outcome: "pass", reason: "record under 30 months: no later start leaves 24 months" };
+    } else if (id === "C10" && stats.trendNotRun) {
+      row = { status: "skipped", outcome: "pass", reason: stats.trendNotRun };
     } else if (costDependent && costBasis.status !== "base") {
       row = notRun(`realistic run (author_base) missing (author run ${authorCostsMatchBase ? "without intra-minute stops" : "off base costs"})`);
     } else if (costDependent && exitMix.status === "changed") {
@@ -466,6 +523,7 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
               metrics: supplied.metrics,
               triggered,
               ...(supplied.totalNotPositive ? { totalNotPositive: true } : {}),
+              ...(supplied.bestDays ? { bestDays: supplied.bestDays } : {}),
               ...(supplied.c3 ?? {}),
               ...(supplied.windowsOutside ? { windowsOutside: supplied.windowsOutside.map(({ name, start, end }) => ({ name, start, end })) } : {}),
               ...(notRunParts.length > 0
@@ -492,7 +550,7 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
     }
     // Coverage: without each run's backtest range TradeBlocks trims the flat
     // days to the common traded window, which is biased toward reject.
-    if (id === "C4" && (row.status === "run" || row.status === "partial")) {
+    if (id === "C4" && !zeroGate && (row.status === "run" || row.status === "partial")) {
       const cov = results.c4Coverage;
       const why =
         cov == null
@@ -516,6 +574,12 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
     if (id === "C7" && rr.costsExample && row.status === "run") {
       if (SEVERITY[row.outcome] < SEVERITY.cap) row.outcome = "cap";
       row.reason = row.reason ? `${row.reason}; ${COSTS_EXAMPLE}` : COSTS_EXAMPLE;
+    }
+    // Shown only: the gain per trade with its 95 % interval, of the realistic run and the runs the check reads.
+    if (row.metrics && !zeroGate) {
+      const shown = id === "C8" ? { [`from ${rr.c8Starts.at(-1)}`]: stats.latestStart } : Object.fromEntries((PER_TRADE[id] ?? []).map((role) => [role, stats.perTrade[role]]));
+      const known = Object.entries(shown).filter(([, x]) => x);
+      if (known.length) row.perTrade = { ...(own ? { "realistic run": own } : {}), ...Object.fromEntries(known) };
     }
     row.name = def.name;
     rows[id] = row;
@@ -587,6 +651,7 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
     light: { continue: "green", unclear: "yellow", reject: "red" }[verdict],
     gateFailed,
     stoppedAt,
+    authorIsNaive: alone,
     costBasis,
     authorWithoutIntraMinute,
     exitMix,
@@ -620,7 +685,7 @@ export const logLine = (report) => JSON.stringify(report);
 function fmt(value, unit) {
   if (typeof value !== "number") return String(value);
   if (unit === "share") return `${(value * 100).toFixed(1)} %`;
-  if (unit === "USD" || unit === "USD/day")
+  if (["USD", "USD/day", "USD/trade"].includes(unit))
     return `${value.toFixed(2)} ${unit}`;
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
@@ -628,6 +693,9 @@ function fmt(value, unit) {
 // C6's 99 stands for a non-positive average month of the realistic run.
 const c6Note = (id, metric, value) =>
   id === "C6" && metric === "worstStressLossInAvgMonths" && value === 99 ? " (average month not positive)" : "";
+
+/** "45.21 USD [6.31, 82.84]" of { mean, low, high }. */
+export const band = (x) => `${fmt(x.mean, "USD")} [${typeof x.low === "number" && typeof x.high === "number" ? `${x.low.toFixed(2)}, ${x.high.toFixed(2)}` : "too few trades"}]`;
 
 /** What Option Omega's percentage figures rest on; the checks use dollars at fixed size. */
 function returnBasis(rb) {
@@ -640,7 +708,7 @@ function returnBasis(rb) {
     "all checks use dollars per trade at fixed size, so Option Omega's percentage figures depend on that basis.";
 }
 
-const NOT_ADVICE = "Not advice: this rates evidence from past data. It is no recommendation to buy, sell or hold anything; the decision is yours.";
+export const NOT_ADVICE = "Not advice: this rates evidence from past data. It is no recommendation to buy, sell or hold anything; the decision is yours.";
 
 /** Phone-readable summary. */
 export function summary(report, thresholds) {
@@ -698,7 +766,7 @@ export function summary(report, thresholds) {
   lines.push("");
   for (const id of ORDER) {
     const r = report.checks[id];
-    const def = thresholds.checks[id];
+    const def = rulesOf(id, thresholds.checks[id], report.authorIsNaive);
     let detail;
     if (id === "C1" && r.status === "run") {
       // The core fields not stated by name (no score).
@@ -711,8 +779,8 @@ export function summary(report, thresholds) {
         .map((rule) =>
           r.metrics[rule.metric] === null
             ? `${rule.metric} not run`
-            : id === "C5" && rule.metric === "best10Share" && r.totalNotPositive
-              ? `best10Share n/a (total not positive, counted above the cap) (${rule.outcome} if ${rule.op} ${fmt(rule.value, rule.unit)})`
+            : id === "C5" && rule.metric === "bestDaysShare" && r.totalNotPositive
+              ? `bestDaysShare n/a (total not positive, counted above the cap) (${rule.outcome} if ${rule.op} ${fmt(rule.value, rule.unit)})`
               : `${rule.metric} ${fmt(r.metrics[rule.metric], rule.unit)}${c6Note(id, rule.metric, r.metrics[rule.metric])} (${rule.outcome} if ${rule.op} ${fmt(rule.value, rule.unit)})`,
         )
         .join("; ");
@@ -731,7 +799,12 @@ export function summary(report, thresholds) {
     lines.push(
       `${id} ${r.name}: ${r.outcome.toUpperCase()}${tag} — ${detail}${flag}`,
     );
+    if (r.bestDays) lines.push(`  Best days left out: ${r.bestDays.half} (plWithoutBestHalf) and ${r.bestDays.all} (bestDaysShare) of ${r.bestDays.closingDays} closing days.`);
+    if (r.perTrade) lines.push(`  Gain per trade with its 95 % interval (information only): ${Object.entries(r.perTrade).map(([k, x]) => `${k} ${band(x)}`).join("; ")}.`);
+    if (id === "C10" && r.metrics) lines.push(`  ${trendText(r.metrics)}.`);
     if (r.hint) lines.push(`  Hint: ${r.hint}`);
+    if (r.impossibleRuleDays > 0) lines.push(`  Not counted as missing: ${r.impossibleRuleDays} rule days on which no trade could be opened (an expiry on a weekend or holiday, or an entry after an early close).`);
+    if (r.impossibleRuleDays === null) lines.push("  This TradeBlocks version does not leave out days on which no trade could be opened (holiday expiry, early close), so missingRuleDayShare may be too high.");
     const flagged = (r.years ?? []).filter((y) => y.flagged);
     if (flagged.length) lines.push(`  Stated DTE ${r.statedDte} not attainable with the expiries seen in the runs, left out of the mismatch share: ${flagged.map((y) => `${y.year} (effective DTE ${y.effectiveDte})`).join(", ")}.`);
     if (r.windowsOutside) lines.push(`  Outside the record, not counted: ${r.windowsOutside.map((x) => `${x.name} (${x.start} to ${x.end})`).join(", ")}.`);
@@ -760,6 +833,12 @@ export function summary(report, thresholds) {
   );
   lines.push("", END_LINE);
   return lines.join("\n") + "\n";
+}
+/** C10 in words; a fall that is not likely enough to count is one to watch. */
+export function trendText({ slopePerYear, endOfLine, p }) {
+  const line = `The gain per trade ${slopePerYear < 0 ? "falls" : "does not fall"} (${slopePerYear.toFixed(2)} USD a year); the line ends at ${endOfLine.toFixed(2)} USD`;
+  // One side of the two-sided p.
+  return slopePerYear < 0 ? `${line}; a decline is ${p < 0.02 ? "over 99" : Math.floor(100 * (1 - p / 2))} % likely` : line;
 }
 // Neutral, names no other skill.
 const END_LINE = "handover.json in the run folder contains all runs, the rule sheet and the check results for further analysis.";
@@ -804,7 +883,7 @@ export function handover(report, pr, thresholds, files) {
     costs: { ...report.costs, example: report.costsSource !== "own" },
     // Logged, not counted after the failed gate or the C3 stop: never a reject the verdict does not count.
     checks: Object.fromEntries(ORDER.map((id) => { const r = report.checks[id];
-      return [id, { metrics: r.metrics ?? null, threshold: thresholds.checks[id].rules, outcome: outcome(r), counted: counted.includes(id), ...(r.afterGate ? { after: "gate" } : r.afterStop ? { after: "C3 stop" } : {}) }]; })),
+      return [id, { metrics: r.metrics ?? null, threshold: rulesOf(id, thresholds.checks[id], report.authorIsNaive).rules, outcome: outcome(r), counted: counted.includes(id), ...(r.afterGate ? { after: "gate" } : r.afterStop ? { after: "C3 stop" } : {}) }]; })),
     verdict: { value: report.verdict, gateFailed: report.gateFailed, stoppedAt: report.stoppedAt, failing: counted.filter((id) => report.checks[id].outcome === "reject"),
       capping: counted.filter((id) => report.checks[id].outcome === "cap"), naiveHint: !!report.checks.C4.hint },
     deviations: {

@@ -10,7 +10,7 @@ Every run starts as a copy of the **author run** and changes only the fields lis
 
 The realistic run: the author run with the five cost fields set to the base scenario and intra-minute stops where Option Omega offers them. It is requested whenever any cost field differs, and when `flags.author_without_intra_minute` is `true` on the base costs. It replaces the author run in every check but C3, and the verdict script compares their exit-reason mix: when the author has a closing-order profit exit (`flags.author_closing_order_profit_exit`) and the profit-target share drops by more than the guard value, C4–C9 are not run; any other difference is reported as a finding (`thresholds.json` → `exitMix`; see [oo-observed-behaviour.md](oo-observed-behaviour.md)). Without it, C4–C9 are not run (they would compare runs at different costs) and the verdict is at most unclear.
 
-## naive (always; feeds C4 and C3's missing rule days)
+## naive (always, unless the author settings already are it: `flags.author_is_naive`; feeds C4 and C3's missing rule days)
 
 The author run minus every optional lever, at base costs, one constant contract count per entry, held to the structure's natural end (the short leg's expiry; for a calendar, the front leg's). Built **fail closed**: structure, strike rule, expiry, entry days and times, date range, the test-end rule and the quote-quality rule stay; everything else is switched off (the field list and the reasons are in the script). A text field the script does not know cannot be switched off safely: it is kept and listed under `reviewByHand` (`REVIEW_BY_HAND`, no settings files) — check it by hand before building the run.
 

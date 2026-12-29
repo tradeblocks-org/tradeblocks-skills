@@ -5,17 +5,21 @@
   "exitMix": { "author": { "<reason_for_close>": "<count>" }, "authorBase": { "<reason_for_close>": "<count>" } },
   "c4Coverage": { "source": "<coverageSource from paired_bootstrap_comparison>" },
   "netPl": { "<role>": "<get_statistics stats.netPl of that run (step 4)>" },
+  "tradeInference": { "<role>": "<the get_trade_inference answer of that run, unchanged>", "latestStart": "<the realistic run's answer from the last c8Starts date>" },
+  "yearlyNetPl": { "<realistic run's role>": ["<get_statistics yearlyNetPl rows>"], "naive": ["<the same of the naive run>"] },
+  "keyFigures": { "winRate": "<get_statistics stats of the realistic run>", "avgWin": "<number>", "avgLoss": "<number>", "maxDrawdown": "<number, percent>" },
+  "sincePublication": { "since": "<get_trade_inference answer from names.json published, or null>", "before": "<the same up to the day before, or null>" },
   "authorWinRate": "<get_statistics stats.winRate of the author run (step 4)>",
   "checks": {
     "C2": { "entries": "<runSizes entries of the realistic run>", "firstPeriod": "<YYYY-MM>", "lastPeriod": "<YYYY-MM>" },
-    "C3": { "entries": ["<the c3Sql rows unchanged: { dateOpened, expiry, expected, backExpiry }>"], "missingRuleDayShare": "<number, or null plus notRunReason>", "missingRuleDaysRun": "<run-request.json c3MissingDaysRun>" },
+    "C3": { "entries": ["<the c3Sql rows unchanged: { dateOpened, expiry, expected, backExpiry }>"], "missingRuleDayShare": "<number, or null plus notRunReason>", "missingRuleDaysRun": "<run-request.json c3MissingDaysRun>", "impossibleRuleDays": "<get_rule_calendar impossibleRuleDays.count, or null when the answer has none>"},
     "C4": { "metrics": { "point": "<number>", "ciLow": "<number>", "ciHigh": "<number>" } },
-    "C5": { "plWithoutBest5": "<number>", "best10ShareOfTotal": "<number or null, as returned>", "positiveYearShare": "<number>" },
+    "C5": { "plWithoutBestDays": ["<get_statistics plWithoutBestDays rows unchanged: { n, pl, shareOfTotal }, n 1 to 10>"], "positiveYearShare": "<number>" },
     "C6": { "windowNetPl": [{ "name": "<stress_test name>", "start": "<YYYY-MM-DD>", "end": "<YYYY-MM-DD>", "netPl": "<get_statistics netPl of the window>" }] },
     "C8": { "starts": [{ "startDate": "<the c8Sql rows unchanged: each date of run-request.json c8Starts, in order>", "netPl": "<number>" }] },
     "<a check that could not run>": { "notRun": "<reason>" }
   },
   "versions": { "tradeblocks": "<server version, when TradeBlocks reports it>", "optionomega": "<when known>" },
   "runFolder": "<this run folder>",
-  "_notes": "C7, C8 (full record) and C9 use netPl (only a notRun goes here). Drop exitMix without author_base and every optional field you do not have. Not written here: block, runs and capture ids (the verdict script reads plugin-result.json), source, rule sheet and variants (rule-sheet.json) and flags, costs and the date range (run-request.json), all in the same folder."
+  "_notes": "C4 of a strategy that is its own naive version and C10 come from tradeInference. C7, C8 (full record) and C9 use netPl (only a notRun goes here). Drop exitMix without author_base and every optional field you do not have. Not written here: block, runs and capture ids (the verdict script reads plugin-result.json), source, rule sheet and variants (rule-sheet.json) and flags, costs and the date range (run-request.json), all in the same folder."
 }

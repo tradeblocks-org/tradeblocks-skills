@@ -27,6 +27,10 @@ export const size = (n = 1, contracts = 1) => ({ n, contracts });
 // C6 stress windows inside RANGE with these net P&Ls (stress_test name and dates, get_statistics netPl).
 export const win = (...pls) => pls.map((netPl, i) => ({ name: `w${i}`, start: "2022-03-01", end: "2022-03-10", netPl }));
 export const COST_VALUES = { base: { entrySlippage: 0.1 }, cost2x: { entrySlippage: 0.2 } };
+/** C5's raw form: get_statistics rows for topDays 1 to 10 (total without the best `half` days, share of all `all`). */
+export const c5 = (pl, share, positiveYearShare = 1, reason) => ({ plWithoutBestDays: Array.from({ length: 10 }, (_, i) => ({ n: i + 1, pl, shareOfTotal: share })), positiveYearShare, ...(reason ? { notRunReason: reason } : {}) });
+/** A get_trade_inference answer of a long record without a decline. */
+export const answer = (over = {}) => ({ entries: 150, entryDays: 150, closingDays: 500, netPl: 6000, meanPerEntry: 40, ci: { level: 0.95, low: 10, high: 70 }, trend: { slopePerYear: 1, endOfLine: 50, pValue: 0.9 }, status: "resolved", minEntryDays: 32, ...over });
 /** C3Sql rows as run_sql returns them: each row carries the query's total row count (`rows`). */
 export const withRows = (entries) => entries.map((x) => ({ ...x, rows: entries.length }));
 /** Get_rule_calendar arguments of the run request for one weekday. */
@@ -58,7 +62,7 @@ export function triageCase({ c3, rule, name = "synthetic", runAt = "2026-01-01T0
         C2: { entries: 150, firstPeriod: "2020-01", lastPeriod: "2023-04" },
         C3: c3(),
         C4: { metrics: { point: 12, ciLow: 3, ciHigh: 21 } },
-        C5: { plWithoutBest5: 4000, best10ShareOfTotal: 0.2, positiveYearShare: 1 },
+        C5: c5(4000, 0.2),
         // Average month 6000 / 40 = 150: the worst window is 2 average months.
         C6: { windowNetPl: win(-300, 100, 50) },
         // C8: the realistic run from each later start of the run request (no stop: C9 n/a).
@@ -86,8 +90,9 @@ export function triageCase({ c3, rule, name = "synthetic", runAt = "2026-01-01T0
   }
   // Check-results.json and the run folder's other files, from one test object; the run
   // request asks for the test's runs unless it lists its own.
-  const split = ({ runs, blockId = "b", captureIds = {}, source, ruleSheet, variantsTried = null, vendorNumbers, ...rest }, rr = request()) => ({
-    results: rest,
+  const split = ({ runs, blockId = "b", captureIds = {}, source, ruleSheet, variantsTried = null, vendorNumbers, tradeInference, ...rest }, rr = request()) => ({
+    // By default every run has an answer that agrees with its net P&L.
+    results: { ...rest, tradeInference: tradeInference ?? Object.fromEntries(Object.keys(runs).map((role) => [role, answer({ netPl: rest.netPl?.[role] ?? 6000 })])) },
     folder: {
       runRequest: rr?.runs?.length || !rr ? rr : { ...rr, runs: Object.entries(runs).map(([role, label]) => ({ role, label })) },
       pluginResult: { block_id: blockId, runs: Object.fromEntries(Object.entries(runs).map(([role, label]) => [role, { label, capture_id: captureIds[role] ?? `cap-${role}` }])) },
