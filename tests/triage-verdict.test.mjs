@@ -17,7 +17,7 @@ import {
   SKILL_VERSION,
 } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-verdict.mjs";
 
-import { thresholds, fixtures, skill, sheet, RANGE, C8_STARTS, NET, size, win, withRows, c3Rule, COST_VALUES, triageCase } from "./triage-helpers.mjs";
+import { thresholds, fixtures, skill, sheet, RANGE, C8_STARTS, NET, size, win, withRows, c3Rule, COST_VALUES, c5, triageCase } from "./triage-helpers.mjs";
 
 // One temp folder per test file, removed after the file's tests.
 const ROOT = mkdtempSync(join(tmpdir(), "triage-"));
@@ -80,7 +80,7 @@ test("each cap rule caps the verdict at unclear; each reject rule rejects", () =
     ["C3", { maxYearDteMismatchShare: 0.06 }],
     ["C3", { missingRuleDayShare: 0.051 }],
     ["C4", { ciLow: 0 }],
-    ["C5", { best10ShareOfTotal: 0.51 }],
+    ["C5", c5(4000, 0.51)],
     ["C5", { positiveYearShare: 0.59 }],
     ["C6", { windowNetPl: [] }],
     ["C7", { cost_2x: 2940 }],
@@ -91,7 +91,7 @@ test("each cap rule caps the verdict at unclear; each reject rule rejects", () =
   }
   for (const [id, metrics] of [
     ["C4", { point: 0, ciLow: -5, ciHigh: 5 }],
-    ["C5", { plWithoutBest5: 0 }],
+    ["C5", c5(0, 0.2)],
     ["C6", { windowNetPl: win(-1875, 10) }],
     ["C7", { cost_2x: -1 }],
   ]) {
@@ -113,7 +113,7 @@ test("C4 gate reject: later checks are logged but not counted", () => {
   const report = ev(r);
   assert.equal(report.verdict, "reject");
   assert.equal(report.gateFailed, true);
-  for (const id of ["C5", "C6", "C7", "C8", "C9"]) assert.equal(report.checks[id].afterGate, true);
+  for (const id of ["C5", "C6", "C7", "C8", "C9", "C10"]) assert.equal(report.checks[id].afterGate, true);
   assert.equal(report.checks.C2.afterGate, undefined);
   assert.match(summary(report, thresholds), /C7 .*\[after failed gate, not counted\]/);
 });
@@ -125,7 +125,7 @@ test("a triggered C3 rule stops with unclear, even when C4 would reject", () => 
   assert.equal(report.stoppedAt, "C3");
   assert.equal(report.verdict, "unclear");
   assert.equal(report.gateFailed, false);
-  for (const id of ["C4", "C5", "C6", "C7", "C8", "C9"]) assert.equal(report.checks[id].afterStop, true);
+  for (const id of ["C4", "C5", "C6", "C7", "C8", "C9", "C10"]) assert.equal(report.checks[id].afterStop, true);
   assert.match(summary(report, thresholds), /Stopped at the data check \(step 4\)/);
   assert.match(summary(report, thresholds), /\[after the C3 stop, not counted\]/);
 });
@@ -157,11 +157,11 @@ test("labels and capture ids from plugin-result.json; a label not the run reques
 test("a check without results or with incomplete metrics is not run; a null metric is a part not run", () => {
   const r = passing();
   delete r.checks.C6;
-  r.checks.C5 = { plWithoutBest5: 10 };
+  r.checks.C5 = { plWithoutBestDays: [] };
   r.checks.C2 = { notRun: "get_statistics failed" };
   let report = ev(r);
   assert.equal(report.checks.C6.reason, "no result supplied");
-  assert.equal(report.checks.C5.reason, "numbers missing: best10ShareOfTotal, positiveYearShare");
+  assert.equal(report.checks.C5.reason, "numbers missing: positiveYearShare");
   assert.equal(report.checks.C2.reason, "get_statistics failed");
   assert.equal(report.verdict, "unclear");
 
@@ -268,7 +268,7 @@ test("rule sheet: a misnamed field or a missing secondary field is refused; no d
 // --- thresholds ------------------------------------------------------------------
 
 test("only the shipped thresholds.json: every rule with a metric, a known op and outcome and a number; no --thresholds", () => {
-  assert.deepEqual(Object.keys(thresholds.checks), ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"]);
+  assert.deepEqual(Object.keys(thresholds.checks), ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"]);
   for (const [id, def] of Object.entries(thresholds.checks))
     for (const r of def.rules) {
       assert.match(r.metric, /^\w+$/, id);
@@ -288,10 +288,10 @@ test("the TradeBlocks version is recorded when reported, never required", () => 
 // --- costs: base, author_base, exit mix, 2x, example -------------------------------
 
 test("author off the base costs without author_base: C4-C9 not run, never reject", () => {
-  const off = ev(withCheck("C5", { plWithoutBest5: -1 }), offBaseStop);
+  const off = ev(withCheck("C5", c5(-1, 0.2)), offBaseStop);
   assert.equal(off.costBasis.status, "not_base");
   assert.equal(off.verdict, "unclear");
-  for (const id of ["C4", "C5", "C6", "C7", "C8", "C9"]) assert.equal(off.checks[id].status, "not_run", id);
+  for (const id of ["C4", "C5", "C6", "C7", "C8", "C9", "C10"]) assert.equal(off.checks[id].status, "not_run", id);
   const b = ev(based(), offBase);
   assert.equal(b.verdict, "continue");
   assert.equal(b.costBasis.checkedRun, "ab");
@@ -301,12 +301,12 @@ test("exit mix: same mix passes, a changed mix makes C4-C9 not run, missing coun
   const mix = { author: { "Profit Target": 8, Expired: 2 }, authorBase: { Expired: 10 } };
   // Only with a closing-order profit exit does the drop stop C4-C9; otherwise it is a finding.
   const closing = request({}, { author_costs_match_base: false, author_has_stop: true, author_closing_order_profit_exit: true });
-  const changed = ev({ ...based({ exitMix: mix }), checks: withCheck("C5", { plWithoutBest5: -1 }).checks }, closing);
+  const changed = ev({ ...based({ exitMix: mix }), checks: withCheck("C5", c5(-1, 0.2)).checks }, closing);
   assert.equal(changed.exitMix.status, "changed");
   assert.equal(changed.verdict, "unclear");
-  for (const id of ["C4", "C5", "C6", "C7", "C8", "C9"]) assert.equal(changed.checks[id].status, "not_run", id);
+  for (const id of ["C4", "C5", "C6", "C7", "C8", "C9", "C10"]) assert.equal(changed.checks[id].status, "not_run", id);
   assert.match(summary(changed, thresholds), /Exit mix: the closing-order profit target's share drops by 80\.0 %.*C4-C9 not run\./);
-  const shifted = ev({ ...based({ exitMix: mix }), checks: withCheck("C5", { plWithoutBest5: -1 }).checks }, offBaseStop);
+  const shifted = ev({ ...based({ exitMix: mix }), checks: withCheck("C5", c5(-1, 0.2)).checks }, offBaseStop);
   assert.equal(shifted.exitMix.status, "same");
   assert.equal(shifted.verdict, "reject");
   const none = ev(based({ exitMix: undefined }), offBase);
@@ -451,7 +451,7 @@ test("the log line is the full report: block, runs, cost names and values, range
   assert.equal(line.thresholdsVersion, thresholds.version);
   assert.equal(line.versions.skill, SKILL_VERSION);
   assert.match(line.versions.verdictScriptSha256, /^[0-9a-f]{64}$/);
-  assert.deepEqual(Object.keys(line.checks), ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"]);
+  assert.deepEqual(Object.keys(line.checks), ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"]);
   assert.ok(!text.includes("\n"));
 });
 
@@ -466,7 +466,7 @@ test("summary: source first, light, one line per check, rule sheet, not tested, 
   const lines = text.split("\n");
   assert.equal(lines[0], "Source: Channel · Title · 2026-01-01");
   assert.equal(lines[1], "🟡 Verdict: UNCLEAR");
-  for (const id of ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"]) assert.ok(lines.some((l) => l.startsWith(`${id} `)), id);
+  for (const id of ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"]) assert.ok(lines.some((l) => l.startsWith(`${id} `)), id);
   assert.match(text, /\* stop: 200 %/);
   // C8 is the start-date check, not a minute-stop check.
   assert.doesNotMatch(text, /minute_stop/);
@@ -604,11 +604,11 @@ test("raw TradeBlocks numbers of a real run -> the expected metrics (C2 months, 
     netPl,
   });
   all.checks.C2 = { entries: 194, firstPeriod: "2024-01", lastPeriod: "2025-12" };
-  all.checks.C5 = { plWithoutBest5: -7296.39999999997, best10ShareOfTotal: null, positiveYearShare: 0 };
+  all.checks.C5 = c5(-7296.39999999997, null, 0);
   all.checks.C6 = { windowNetPl: win(22.59999999999998, -352.8) };
   const r = ev(all, offBaseStop);
   assert.deepEqual(r.checks.C2.metrics, { entries: 194, months: 24, distinctContractCounts: 1 });
-  assert.deepEqual(r.checks.C5.metrics, { plWithoutBest5: -7296.39999999997, best10Share: 1, positiveYearShare: 0 });
+  assert.deepEqual(r.checks.C5.metrics, { plWithoutBestHalf: -7296.39999999997, bestDaysShare: 1, positiveYearShare: 0 });
   assert.deepEqual(r.checks.C6.metrics, { stressPeriodsInRecord: 2, worstStressLossInAvgMonths: 99 });
   assert.deepEqual(r.checks.C7.metrics, { cost2xPl: -11043.999999999989, cost2xKeepShare: 0 });
   assert.deepEqual(r.checks.C9.metrics, { stopTightPl: -6390.799999999975, stopWidePl: -5731.199999999974, stopTightKeepShare: 0, stopWideKeepShare: 0 });
@@ -632,7 +632,7 @@ test("keep shares over the realistic run, the worst window in average months, 0 
 test("the old metric form is refused (no path keeps the formulas with the agent)", () => {
   for (const [id, metrics] of [
     ["C2", { trades: 150, months: 40 }],
-    ["C5", { plWithoutBest5: 1, best10Share: 0.2, positiveYearShare: 1 }],
+    ["C5", { plWithoutBestHalf: 1, bestDaysShare: 0.2, positiveYearShare: 1 }],
     ["C6", { stressPeriodsInRecord: 3, worstStressLossInAvgMonths: 2 }],
     ["C7", { cost2xPl: 5000, cost2xKeepShare: 0.8 }],
     ["C9", { stopTightPl: 1, stopWidePl: 1, stopTightKeepShare: 1, stopWideKeepShare: 1 }],
@@ -668,19 +668,19 @@ function a3With(change) {
   return run(["--results", join(dir, "check-results.json")]);
 }
 
-test("C5 best10ShareOfTotal null with a notRunReason is not read, never 100 %; null without a reason stays 1", () => {
-  const { report, summary: text } = a3With((c) => Object.assign(c.C5, { best10ShareOfTotal: null, notRunReason: "topDays n: 10 not returned" }));
-  assert.equal(report.checks.C5.metrics.best10Share, null);
+test("C5 shareOfTotal null with a notRunReason is not read, never 100 %; null without a reason stays 1", () => {
+  const { report, summary: text } = a3With((c) => Object.assign(c.C5, { plWithoutBestDays: null, notRunReason: "topDays n: 10 not returned" }));
+  assert.equal(report.checks.C5.metrics.bestDaysShare, null);
   assert.equal(report.checks.C5.reason, "topDays n: 10 not returned");
   assert.ok(report.notTested.some((n) => n.id === "C5" && n.reason === "topDays n: 10 not returned"));
-  assert.doesNotMatch(text, /best10Share 100\.0 %/);
-  assert.match(text, /best10Share not run/);
-  const returned = a3With((c) => Object.assign(c.C5, { best10ShareOfTotal: null }));
-  assert.equal(returned.report.checks.C5.metrics.best10Share, 1);
+  assert.doesNotMatch(text, /bestDaysShare 100\.0 %/);
+  assert.match(text, /bestDaysShare not run/);
+  const returned = a3With((c) => Object.assign(c.C5, c5(6582.33, null)));
+  assert.equal(returned.report.checks.C5.metrics.bestDaysShare, 1);
 });
 
 test("a supplied notRunReason on C2, C5 or C6 reaches the report", () => {
-  const c5 = a3With((c) => Object.assign(c.C5, { plWithoutBest5: null, notRunReason: "topDays not offered" }));
+  const c5 = a3With((c) => Object.assign(c.C5, { plWithoutBestDays: null, notRunReason: "topDays not offered" }));
   assert.equal(c5.report.checks.C5.reason, "topDays not offered");
   const c2 = a3With((c) => Object.assign(c.C2, { entries: null, notRunReason: "trade count not read" }));
   assert.equal(c2.report.checks.C2.reason, "trade count not read");
@@ -722,25 +722,28 @@ function a3Results(change) {
   for (const f of ["plugin-result.json", "rule-sheet.json", "run-request.json"])
     writeFileSync(join(dir, f), readFileSync(join(fixtures, "A3", f)));
   const results = JSON.parse(readFileSync(join(fixtures, "A3", "check-results.json"), "utf8"));
+  // The run totals are changed here on purpose.
+  for (const x of Object.values(results.tradeInference)) delete x.netPl;
   change(results);
   writeFileSync(join(dir, "check-results.json"), JSON.stringify(results));
   return run(["--results", join(dir, "check-results.json")]);
 }
 
-test("C5 best10ShareOfTotal null (total not positive) prints n/a with the reason, never 100 %; the metric and its cap are unchanged", () => {
-  const { report, summary: text } = a3With((c) => Object.assign(c.C5, { best10ShareOfTotal: null }));
-  assert.equal(report.checks.C5.metrics.best10Share, 1);
+test("C5 shareOfTotal null (total not positive) prints n/a with the reason, never 100 %; the metric and its cap are unchanged", () => {
+  const { report, summary: text } = a3With((c) => Object.assign(c.C5, c5(6582.33, null)));
+  assert.equal(report.checks.C5.metrics.bestDaysShare, 1);
   assert.equal(report.checks.C5.outcome, "cap");
-  assert.doesNotMatch(text, /best10Share 100\.0 %/);
-  assert.match(text, /^C5 .*best10Share n\/a \(total not positive, counted above the cap\) \(cap if > 50\.0 %\)/m);
+  assert.doesNotMatch(text, /bestDaysShare 100\.0 %/);
+  assert.match(text, /^C5 .*bestDaysShare n\/a \(total not positive, counted above the cap\) \(cap if > 50\.0 %\)/m);
 });
 
-test("the gate's hint to trade the naive version only when the gate rejects and the naive run made money", () => {
+test("the gate's hint on the naive version only when the gate rejects and the naive run made money", () => {
   const gate = (naive) => a3Results((r) => { Object.assign(r.checks.C4.metrics, { point: -3, ciLow: -30, ciHigh: 20 }); r.netPl.naive = naive; });
   const won = gate(1234.5);
   assert.equal(won.report.gateFailed, true);
-  assert.match(won.summary, /^C4 .*\n {2}Hint: the naive version made 1234\.50 USD; trade it instead of this strategy\.$/m);
-  for (const naive of [-6768, 0]) assert.doesNotMatch(gate(naive).summary, /Hint:|trade the naive/, String(naive));
+  assert.match(won.summary, /^C4 .*\n {2}Hint: the naive version made 1234\.50 USD; this strategy did not beat it\.$/m);
+  assert.match(won.summary, /Verdict: REJECT\nNot advice: .*no recommendation to buy, sell or hold/);
+  for (const naive of [-6768, 0]) assert.doesNotMatch(gate(naive).summary, /Hint:/, String(naive));
   assert.doesNotMatch(a3Results(() => {}).summary, /Hint:/, "no gate failure, no hint");
 });
 

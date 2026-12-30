@@ -965,8 +965,16 @@
       }
     },
     "C5": {
-      "plWithoutBest5": 4020.340000000001,
-      "best10ShareOfTotal": 0.3566433000372354,
+      "plWithoutBestDays": [
+        {
+          "n": 5,
+          "pl": 4020.340000000001
+        },
+        {
+          "n": 10,
+          "shareOfTotal": 0.3566433000372354
+        }
+      ],
       "positiveYearShare": 0.75
     },
     "C6": {
@@ -1011,5 +1019,25 @@
   "versions": {
     "tradeblocks": "4.8.0"
   },
-  "runFolder": null
+  "runFolder": null,
+  "tradeInference": {
+    "author": {
+      "entries": 131,
+      "entryDays": 400,
+      "closingDays": 400,
+      "netPl": 4941.520000000001,
+      "meanPerEntry": 37.72152671755726,
+      "ci": {
+        "level": 0.95,
+        "low": null,
+        "high": null
+      },
+      "trend": {
+        "slopePerYear": 1,
+        "endOfLine": 50,
+        "pValue": 0.9
+      },
+      "minEntryDays": 32
+    }
+  }
 }

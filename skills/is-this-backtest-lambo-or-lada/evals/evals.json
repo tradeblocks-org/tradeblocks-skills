@@ -40,7 +40,7 @@
     "query": "All runs are in the block. The naive version actually made more money than the author's version. What now?",
     "expected_behavior": [
       "Runs paired_bootstrap_comparison realistic run (author_base when it runs, else author) vs naive with unobservedDays zero, grid xnys, the seed from the thresholds file and coverage from run-request.json",
-      "Reports reject when the point estimate is at or below zero, with the summary's hint to trade the naive version, which the script prints only when the naive run made money",
+      "Reports reject when the point estimate is at or below zero, with the summary's hint that this strategy did not beat the naive version, which the script prints only when the naive run made money",
       "Still runs and logs the fragility checks but marks them as not counted after the failed gate",
       "Writes the log line for the reject like for any other verdict"
     ]

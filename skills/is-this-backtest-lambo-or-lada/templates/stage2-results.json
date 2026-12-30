@@ -1,0 +1,10 @@
+{
+  "authorTrials": null,
+  "fillAudit": { "notRun": "<reason, or the audit_fills answer>" },
+  "alpha": { "notRun": "<reason, or the get_benchmark_alpha answer>" },
+  "sharpe": { "notRun": "<reason, or the get_sharpe_inference answer>" },
+  "drawdowns": { "notRun": "<reason, or { realistic, naive }: the drawdown_attribution answers>" },
+  "weekdays": { "notRun": "<reason, or the rows of weekdays.sql>" },
+  "sweeps": [],
+  "sweepsNotRun": "<reason when no sweep ran>"
+}

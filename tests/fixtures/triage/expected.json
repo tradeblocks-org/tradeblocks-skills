@@ -14,7 +14,8 @@
       "C6": "reject",
       "C7": "reject",
       "C8": "cap",
-      "C9": "reject"
+      "C9": "reject",
+      "C10": "pass"
     }
   },
   "A2": {
@@ -41,7 +42,8 @@
       "C6": "pass",
       "C7": "pass",
       "C8": "pass",
-      "C9": "pass"
+      "C9": "pass",
+      "C10": "pass"
     }
   },
   "A4": {
@@ -57,7 +59,8 @@
       "C6": "pass",
       "C7": "pass",
       "C8": "pass",
-      "C9": "pass"
+      "C9": "pass",
+      "C10": "pass"
     }
   },
   "A5": {
@@ -83,7 +86,8 @@
       "C6": "pass",
       "C7": "pass",
       "C8": "cap",
-      "C9": "pass"
+      "C9": "pass",
+      "C10": "pass"
     }
   },
   "A9": {
@@ -99,7 +103,8 @@
       "C6": "pass",
       "C7": "pass",
       "C8": "pass",
-      "C9": "reject"
+      "C9": "reject",
+      "C10": "pass"
     }
   }
 }
