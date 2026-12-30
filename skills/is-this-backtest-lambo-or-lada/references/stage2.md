@@ -10,6 +10,8 @@ Only after **continue** or **unclear**, and only when the user wants it; stage 1
 
 Limits: `thresholds.json` → `stage2`. A tool the server lacks (all three are newer than TradeBlocks 4.8.0), missing data or a missing run makes its item **not tested**: it is named, never guessed, and does not change the verdict.
 
+Two more lines are **for information** and never touch the verdict: the largest drawdown beside the naive version's (C4 and C13 count dollars only, so a filter that lowers the risk earns nothing there), and what the weekdays made that the author leaves out (choosing the best days is a choice luck can hide in, and no check covers it).
+
 ## Contents
 - 1. Plan and ok
 - 2. Two blocks with a daily log
@@ -22,7 +24,7 @@ Limits: `thresholds.json` → `stage2`. A tool the server lacks (all three are n
 `node "${CLAUDE_SKILL_DIR}/scripts/triage-stage2.mjs" plan --run-folder "<run folder>"` writes `stage2-request.json`: the runs that need a block, the finished tool arguments (`calls`) and at most two sweeps of one setting each, two steps to both sides of the author's value (`optimizations.sweeps`; `skipped` names what cannot be swept and why; the stop is C9's).
 
 Then ask **once**, both questions together:
-- May the N sweeps run? Each is one Option Omega optimization from the daily limit (`get_usage_limits`), no backtest. Without a yes: no sweep.
+- May the N sweeps run, and the one backtest on every weekday when `weekdays` is not `null`? Each sweep is one Option Omega optimization, both from the daily limits (`get_usage_limits`). Without a yes: none of them.
 - How many variants did the author try, if he says so? Unknown is an answer (`null`; the script then assumes `defaultAuthorTrials`). Never count or estimate it yourself.
 
 ## 2. Two blocks with a daily log
@@ -33,6 +35,8 @@ C12 and C13 need the marked daily equity of the realistic run and of the naive r
 
 For each entry of `optimizations.sweeps`, one after the other: check with `list_optimizer_parameters` on `optimizations.savedBacktestId` that the path is offered and its current value is the author's (else leave the sweep out), then `run_optimizer` with that id and `dimensions: [<dimension>]`, nothing else changed; poll `get_optimization_status`; read every cell with `get_optimization_results`. The script refuses a sweep whose cell at the author's value does not make the realistic run's net P&L.
 
+**Every weekday.** With `weekdays` not `null`, run `all_days.settings.json` unchanged after the sweeps, save it as `weekdays.label`, capture it and import it into a block of its own under that label ([runs.md](runs.md)).
+
 ## 4. TradeBlocks answers
 
 Pass `calls` unchanged, with the two block ids filled in. `get_benchmark_alpha` needs the underlying's daily bars for every session of `coverage` and the one before; when it names missing sessions, use the longest part of the record that has them as `coverage` (its answer carries the window, the overview shows it). Never import market data without the user's ok.
@@ -42,6 +46,8 @@ Write `<run folder>/stage2-results.json` ([../templates/stage2-results.json](../
 - `fillAudit`: the `audit_fills` answer; `sample` may be cut to the trades that have an entry in `artifacts` or a finding with `outsideQuotes: true`, each as answered.
 - `alpha`, `sharpe`: the two answers unchanged.
 - `sweeps`: the `get_optimization_results` answers unchanged; `[]` with `sweepsNotRun` (the reason) when none ran.
+- `drawdowns`: `{ "realistic": …, "naive": … }`, the two `drawdown_attribution` answers for the arguments in `drawdowns` (no `naive` when the strategy is its own naive version).
+- `weekdays`: the rows of `weekdays.sql` with the block id filled in; leave it out when `weekdays` is `null`.
 - An answer that is missing: `{ "notRun": "<reason>" }`.
 
 ## 5. Verdict and overview

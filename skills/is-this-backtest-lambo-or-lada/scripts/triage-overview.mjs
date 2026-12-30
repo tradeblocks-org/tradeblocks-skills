@@ -40,7 +40,7 @@ export function leftOut(p, n) {
   return known.filter(([, yes]) => yes).map(([w]) => w).join(", ") || "additional rules";
 }
 
-const STATE = { pass: "passed", watch: "watch", cap: "caution", reject: "rejects", none: "not tested", na: "n/a" };
+const STATE = { pass: "passed", watch: "watch", cap: "caution", reject: "rejects", none: "not tested", na: "n/a", info: "for information" };
 
 /** [{ id, title, question, result, limit, state, label, counted }] from handover.json, the trade inference and the run request. */
 export function cards(h, stats, rr) {
@@ -86,10 +86,14 @@ export function cards2(s) {
     C13: ["Luck", "More than luck in choosing the settings?", (m) => [m.luckP !== null && `Luck alone looks this good in ${luck(m.luckP)} of cases (${m.trials} tries${m.authorTrialsAssumed ? " assumed" : ""})`, m.losingNeighbourShare !== null && `${m.losingNeighbours} of ${m.neighbours} neighbours lose`].filter(Boolean).join("; "),
       () => `luck alone in under ${pct(limit2("C13", "luckP"))} of cases; rejects when most neighbour settings lose money`],
   };
-  return Object.entries(text).map(([id, [title, question, result, border]]) => {
+  const { risk, weekdays } = s.shown, day = (d) => `${d.day.slice(0, 3)} ${d.trades ? usd(d.netPl) : "no trades"}`;
+  // Shown for information: no limit, no part in the verdict.
+  const shown = (title, question, x, result) => (x ? [{ id: "Info", title, question, result: x.status === "run" ? result(x.metrics) : `Not tested: ${x.reason}`, limit: null, state: x.status === "run" ? "info" : "none", counted: true, label: STATE[x.status === "run" ? "info" : "none"] }] : []);
+  return [...Object.entries(text).map(([id, [title, question, result, border]]) => {
     const c = s.checks[id], state = c.status === "not_run" ? "none" : c.outcome;
     return { id, title, question, result: state === "none" ? `Not tested: ${c.reason}` : result(c.metrics), limit: state === "none" ? null : border(), state, counted: true, label: STATE[state] };
-  });
+  }), ...shown("Risk", "How deep did it fall, beside its naive version?", risk, (m) => `Largest drawdown ${usd(m.drawdown)}${m.naiveDrawdown === null ? "" : `, naive version ${usd(m.naiveDrawdown)}`}`),
+  ...shown("Weekdays", "What did the weekdays make that the author leaves out?", weekdays, (m) => `Traded: ${m.days.filter((d) => d.chosen).map(day).join(", ")}. Left out: ${m.days.filter((d) => !d.chosen).map(day).join(", ")}`)];
 }
 
 // ---------------------------------------------------------------------------

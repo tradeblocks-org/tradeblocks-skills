@@ -15,7 +15,7 @@
   - C3 leaves out rule days on which no trade could be opened, where TradeBlocks reports them (`impossibleRuleDays`).
   - `get_trade_inference` gives the net gain per trade with a 95 % interval and the trend for C10. `triage-overview.mjs` writes an overview and the data of two pictures; `render_overview.py` (optional, matplotlib) draws them.
   - C5 leaves out fewer best days in a record with fewer than 400 closing days. A strategy that already is its own naive version is held against zero in C4.
-  - Optional second stage (`triage-stage2.mjs`, `references/stage2.md`): C11 fills against stored option quotes, C12 the gain without the market's direction, C13 more than luck in choosing the settings (at most two Option Omega optimizations, after the user's ok). One verdict and one overview for both stages; what cannot be tested is named and changes nothing. C13's limits were set on synthetic strategies (`thresholds.json`).
+  - Optional second stage (`triage-stage2.mjs`, `references/stage2.md`): C11 fills against stored option quotes, C12 the gain without the market's direction, C13 more than luck in choosing the settings (at most two Option Omega optimizations and one backtest, after the user's ok). For information only, it shows the largest drawdown beside the naive version's and the weekdays the author leaves out. One verdict and one overview for both stages; what cannot be tested is named and changes nothing. C13's limits were set on synthetic strategies (`thresholds.json`).
   - The summary says that it is not advice, and its hint after a failed gate reports the naive version's result instead of suggesting to trade it. Contributed by [@carstenf](https://github.com/carstenf) (#26).
 
 ### Fixed

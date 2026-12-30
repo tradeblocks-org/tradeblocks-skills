@@ -18,7 +18,7 @@ except ImportError:
     sys.exit("matplotlib is not installed: pip install matplotlib (or show the overview's text alone)")
 
 INK, MUTED, CARD = "#1f2328", "#59636e", "#f4f6f8"
-STATE = {"pass": "#1e8449", "watch": "#b7950b", "cap": "#b7950b", "reject": "#c0392b", "none": "#7f8c8d", "na": "#7f8c8d"}
+STATE = {"pass": "#1e8449", "watch": "#b7950b", "cap": "#b7950b", "reject": "#c0392b", "none": "#7f8c8d", "na": "#7f8c8d", "info": "#2a6fdb"}
 VERDICT = {"continue": "pass", "unclear": "cap", "reject": "reject"}
 SERIES = ["#2a6fdb", "#d9822b"]
 
@@ -59,7 +59,7 @@ def checks(data, path):
         _line(fig, ax, 764, y + 17, c["label"] + ("" if c["counted"] else "*"), 12.5, 150, weight="bold", color=colour, ha="right")
         _line(fig, ax, 42, y + 38, c["question"], 10.5, 720, color=MUTED)
         _line(fig, ax, 42, y + 58, c["result"], 12.5, 720, weight="bold")
-        _line(fig, ax, 42, y + 78, f"Limit: {c['limit']}" if c["limit"] else "No limit applied", 10, 720, color=MUTED)
+        _line(fig, ax, 42, y + 78, f"Limit: {c['limit']}" if c["limit"] else "Decides nothing" if c["state"] == "info" else "No limit applied", 10, 720, color=MUTED)
     for i, note in enumerate(notes):
         _line(fig, ax, 28, top + step * len(rows) + 12 + 22 * i, note, 9.5, color=MUTED)
     fig.savefig(path)

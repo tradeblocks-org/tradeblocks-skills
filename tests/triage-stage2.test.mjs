@@ -45,6 +45,8 @@ function answers(f, over = {}) {
     authorTrials: null,
     fillAudit: { strategy, counts: { sampled: 50, quoted: 50, outsideQuotes: 0, artifacts: 0 }, sample: [], tradesInRecord: 180, tradesInQuoteRange: 180 },
     alpha: { ...series, benchmark: { ticker: "SPX" }, window: { ...rr.range }, alphaUsdPerDay: 10, alpha: { se: 0.00002, p: 0.001 }, beta: { estimate: 0.1 } },
+    drawdowns: { realistic: { filters: { strategy }, drawdownPeriod: { maxDrawdown: 500 } }, naive: { filters: { strategy: h.runs.naive.label }, drawdownPeriod: { maxDrawdown: 2000 } } },
+    weekdays: [{ weekday: 1, trades: 180, netPl: net }, { weekday: 3, trades: 170, netPl: -300 }],
     sharpe: { ...series, baselineStrategy: h.runs.naive.label, window: { ...rr.range }, psr: 0.99999 },
     sweeps: [sweepOf("legs.0.delta", 30, 3, net, [1, 1, 1, 1]), sweepOf("exitConditions.0.maxProfit", 50, 5, net, [1, 1, 1, 1])],
     ...over,
@@ -166,6 +168,29 @@ test("nothing could be tested: the verdict of stage 1 stands and every gap is na
   assert.deepEqual([half.status, half.outcome, half.metrics.trials, half.reason], ["partial", "pass", 100, "neighbour settings: no ok for the sweeps"]);
 });
 
+test("risk and weekdays are shown and decide nothing", () => {
+  const f = folder(), p = plan(f.dir), net = f.read("check-results.json").netPl.author;
+  assert.deepEqual(p.weekdays.chosen, ["Monday"]);
+  assert.deepEqual(f.read("all_days.settings.json"), { ...f.read("author.settings.json"), weeklyEntries: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] });
+  const worst = { drawdowns: { ...answers(f).drawdowns, realistic: { filters: answers(f).drawdowns.realistic.filters, drawdownPeriod: { maxDrawdown: 99999 } } }, weekdays: [{ weekday: 1, trades: 1, netPl: net }, { weekday: 2, trades: 9, netPl: 10 * net }] };
+  assert.deepEqual([judge(f).verdict, judge(f, worst).verdict, judge(f, { drawdowns: { notRun: "x" }, weekdays: { notRun: "x" } }).verdict], ["continue", "continue", "continue"]);
+  judge(f);
+  overview(["--run-folder", f.dir]);
+  const [risk, days] = f.read("overview.json").checks.slice(-2);
+  assert.deepEqual([risk.state, risk.result], ["info", "Largest drawdown $500, naive version $2,000"]);
+  assert.match(days.result, /^Traded: Mon \$[\d,]+\. Left out: Tue no trades, Wed -\$300, Thu no trades, Fri no trades$/);
+  assert.throws(() => judge(f, { weekdays: [{ weekday: 1, trades: 1, netPl: net / 2 }] }), /BAD_RESULTS: weekdays: the author's days make/);
+  assert.throws(() => judge(f, { drawdowns: { realistic: answers(f).drawdowns.naive } }), /BAD_RESULTS: drawdowns\.realistic/);
+});
+
+test("a strategy that trades every weekday needs no run for the weekdays", () => {
+  const f = folder();
+  f.write("author.settings.json", settings({ weeklyEntries: [] }));
+  assert.equal(plan(f.dir).weekdays, null);
+  assert.throws(() => f.read("all_days.settings.json"), /ENOENT/);
+  assert.equal(judge(f).shown.weekdays, null);
+});
+
 test("an unclear stage 1 stays at most unclear", () => {
   const f = folder("A3", (cr) => { delete cr.checks.C6; });
   assert.deepEqual([judge(f).stage1, judge(f).verdict], ["unclear", "unclear"]);
@@ -177,9 +202,9 @@ test("the overview shows all checks and the verdict of both stages, and refuses 
   const text = overview(["--run-folder", f.dir]), d = f.read("overview.json");
   assert.match(text, /\*\*Verdict: unclear\*\*, caution or not run: C13\. Both stages; stage 1 alone: continue\./);
   assert.match(text, /\*\*Not tested:\*\* .*C12 .*\(no such tool\)/);
-  assert.deepEqual(d.checks.map((c) => c.id), [...Object.keys(thresholds.checks), ...Object.keys(thresholds.stage2.checks)]);
+  assert.deepEqual(d.checks.map((c) => c.id), [...Object.keys(thresholds.checks), ...Object.keys(thresholds.stage2.checks), "Info", "Info"]);
   assert.equal(d.verdict, "unclear");
-  assert.match(d.checks.at(-1).result, /^Luck alone looks this good in over 99 % of cases \(109 tries assumed\); 0 of 8 neighbours lose$/);
+  assert.match(d.checks.at(-3).result, /^Luck alone looks this good in over 99 % of cases \(109 tries assumed\); 0 of 8 neighbours lose$/);
   assert.doesNotMatch(text + JSON.stringify(d), /NaN|undefined/);
   f.write("check-results.json", { ...f.read("check-results.json"), runAt: "2027-01-01T00:00:00Z" });
   run(["--results", join(f.dir, "check-results.json")]);

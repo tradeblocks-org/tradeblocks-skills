@@ -6,10 +6,11 @@
 //   node triage-stage2.mjs verdict --run-folder <dir> [--log <jsonl>]
 //
 // plan writes stage2-request.json: the finished tool arguments and at most two one-setting sweeps. verdict reads
-// stage2-results.json (the tools' answers) and writes stage2.json: the three checks and the verdict of both stages.
+// stage2-results.json (the tools' answers) and writes stage2.json: the three checks and the verdict of both stages, plus
+// two displays that decide nothing: the largest drawdown beside the naive version's, and the weekdays left out.
 // No statistic is computed here beyond shares and 1 - PSR^N; handover.json of stage 1 is never changed.
 
-import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +67,13 @@ export function sweeps(p) {
   return { sweeps: out.slice(0, S.sweeps.max), skipped: [...skipped, ...out.slice(S.sweeps.max).map((s) => ({ setting: s.setting, reason: `at most ${S.sweeps.max} sweeps` }))] };
 }
 
+const WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+/** The weekdays the author trades when he leaves some out, else null (every day, a monthly rule or single dates). */
+export function chosenDays(p) {
+  const days = WEEK.filter((d) => (p.weeklyEntries ?? []).includes(d));
+  return days.length && days.length < WEEK.length ? days : null;
+}
+
 function load(folder) {
   const read = (n) => { try { return JSON.parse(readFileSync(join(folder, n), "utf8")); } catch (error) { fail("NOT_READY", `${n}: ${error.message}; finish steps 1-7 first`); } };
   const h = read("handover.json"), rr = read("run-request.json"), cr = read("check-results.json");
@@ -81,6 +89,10 @@ export function plan(folder) {
   const strategy = r.label, coverage = rr.range, capitalBasis = { mode: "fixed", amount: rr.returnBasis?.startingFunds };
   const { minCheckedShare: _, ...audit } = S.fillAudit;
   const base = { blockId: "<realistic block>", strategy, capitalBasis, coverage };
+  // The realistic run on every weekday: one more backtest, only when the author picked weekdays.
+  const days = chosenDays(settings), allDays = { label: `${strategy} all-days`, settingsFile: "all_days.settings.json" };
+  rmSync(join(folder, allDays.settingsFile), { force: true });
+  if (days) writeFileSync(join(folder, allDays.settingsFile), JSON.stringify({ ...settings, weeklyEntries: WEEK }, null, 2) + "\n");
   const request = {
     schemaVersion: "lambo-stage2-request/1", handoverSha256: sha256(join(folder, "handover.json")),
     blocks: { realistic: { role, label: strategy, captureId: r.captureId, savedBacktestId: r.savedBacktestId }, ...(alone || !n ? {} : { naive: { role: "naive", label: n.label, captureId: n.captureId, savedBacktestId: n.savedBacktestId } }) },
@@ -89,6 +101,8 @@ export function plan(folder) {
       get_benchmark_alpha: { ...base, benchmark: { ticker: settings.underlying }, riskFree: "DTB3", hac: {} },
       get_sharpe_inference: { ...base, trials: [1], grid: "xnys", ...(alone ? {} : { baseline: { blockId: "<naive block>", strategy: n?.label ?? null } }) },
     },
+    drawdowns: { tool: "drawdown_attribution", realistic: { blockId: h.block, strategy }, ...(alone || !n ? {} : { naive: { blockId: h.block, strategy: n.label } }) },
+    weekdays: days ? { chosen: days, ...allDays, sql: `SELECT isodow(date_opened) AS weekday, COUNT(*) AS trades, SUM(pl) AS "netPl" FROM trades.trade_data WHERE block_id = '<all-days block>' AND strategy = '${allDays.label.replaceAll("'", "''")}' GROUP BY 1 ORDER BY 1` } : null,
     optimizations: { settingsFile: `${role}.settings.json`, savedBacktestId: r.savedBacktestId, ...sweeps(settings) },
   };
   writeFileSync(join(folder, "stage2-request.json"), JSON.stringify(request, null, 2) + "\n");
@@ -185,13 +199,38 @@ function luck(res, ctx) {
   return judged("C13", metrics, { sweeps: done.map(({ path, label, own, cells: c }) => ({ path, label, own, cells: c })), ...(parts.length ? { status: "partial", reason: parts.join("; ") } : {}) });
 }
 
+/** Largest drawdown in dollars (closed trades) beside the naive version's: shown, decides nothing. */
+function risk(d, { alone, label, naive }) {
+  const why = missing(d, "drawdown_attribution");
+  if (why) return { status: "not_run", reason: why };
+  const usd = (a, of, what) => {
+    if (!same(a?.filters?.strategy, of) || !num(a.drawdownPeriod?.maxDrawdown)) bad(`drawdowns.${what} is the drawdown_attribution answer for ${JSON.stringify(of)}`);
+    return a.drawdownPeriod.maxDrawdown;
+  };
+  return { status: "run", metrics: { drawdown: usd(d.realistic, label, "realistic"), naiveDrawdown: alone ? null : usd(d.naive, naive, "naive") } };
+}
+
+/** The gain per weekday of the run on every weekday: shown, decides nothing. */
+function weekdays(rows, { settings, netPl }) {
+  const chosen = chosenDays(settings);
+  if (!chosen) return null;
+  const why = missing(rows, "the run on every weekday");
+  if (why) return { status: "not_run", reason: why };
+  if (!Array.isArray(rows) || !rows.length || !rows.every((r) => WEEK[r.weekday - 1] && num(r.trades) && num(r.netPl))) bad("weekdays are the rows of stage2-request.json weekdays.sql: { weekday, trades, netPl }");
+  const days = WEEK.map((day, i) => { const r = rows.find((x) => x.weekday === i + 1); return { day, chosen: chosen.includes(day), trades: r?.trades ?? 0, netPl: r?.netPl ?? 0 }; });
+  const own = days.filter((d) => d.chosen).reduce((s, d) => s + d.netPl, 0);
+  // Without a cap on open trades the author's days are the realistic run itself.
+  if (!settings.maxOpenTrades && Math.abs(own - netPl) > Math.max(1, 0.01 * Math.abs(netPl))) bad(`weekdays: the author's days make ${own}, the realistic run ${netPl}: the run on every weekday has other settings`);
+  return { status: "run", metrics: { days } };
+}
+
 export function evaluate2(res, { h, rr, role, alone, settings, netPl }) {
   const ctx = { label: h.runs[role].label, naive: h.runs.naive?.label, netPl, alone, settings, underlying: settings.underlying, range: rr.range, funds: rr.returnBasis?.startingFunds };
   const checks = { C11: fills(res.fillAudit, ctx), C12: direction(res.alpha, ctx), C13: luck(res, ctx) };
   for (const id of Object.keys(checks)) checks[id] = { name: S.checks[id].name, ...checks[id] };
   const by = (o) => Object.keys(checks).filter((id) => checks[id].outcome === o), failing = by("reject"), capping = by("cap");
   return {
-    checks, failing, capping, stage1: h.verdict.value,
+    checks, shown: { risk: risk(res.drawdowns, ctx), weekdays: weekdays(res.weekdays, ctx) }, failing, capping, stage1: h.verdict.value,
     verdict: failing.length ? "reject" : capping.length || h.verdict.value === "unclear" ? "unclear" : "continue",
     notTested: Object.entries(checks).filter(([, c]) => c.reason).map(([id, c]) => ({ id, name: c.name, status: c.status, reason: c.reason })),
   };

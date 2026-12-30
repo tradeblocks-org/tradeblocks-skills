@@ -122,7 +122,7 @@ When the user then wants the naive version checked: a new triage in its own run 
 
 ### 9. Second stage (optional)
 
-After **continue** or **unclear** (not after a stop at C3) offer it in one sentence: three deeper checks, C11 fills against real option quotes, C12 the gain without the market's direction, C13 more than luck in choosing the settings; it costs at most two Option Omega optimizations. Only on the user's yes, follow [references/stage2.md](references/stage2.md); it ends in one verdict for both stages and the same overview, now with all checks.
+After **continue** or **unclear** (not after a stop at C3) offer it in one sentence: three deeper checks, C11 fills against real option quotes, C12 the gain without the market's direction, C13 more than luck in choosing the settings; it costs at most two Option Omega optimizations and, when the author picked weekdays, one backtest. Only on the user's yes, follow [references/stage2.md](references/stage2.md); it ends in one verdict for both stages and the same overview, now with all checks.
 
 ## Interpretation
 
