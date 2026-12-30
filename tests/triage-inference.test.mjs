@@ -43,6 +43,21 @@ test("without the trade inference C5 and C10 are capped, never passed; a record 
   assert.ok(short.notTested.some((n) => n.id === "C10"));
 });
 
+test("a TradeBlocks version without get_trade_inference: every other check decides as before, C10 is listed as not tested", () => {
+  const without = (over = {}) => passing({ tradeInference: { notOffered: true }, ...over });
+  const r = ev(without());
+  assert.equal(r.verdict, "continue");
+  assert.deepEqual([r.checks.C10.status, r.checks.C10.outcome], ["skipped", "pass"]);
+  assert.ok(r.notTested.some((n) => n.id === "C10" && /no get_trade_inference/.test(n.reason)));
+  assert.deepEqual(r.checks.C5.metrics, ev().checks.C5.metrics);
+  assert.match(summary(r, thresholds), /Best days left out: 5 \(plWithoutBestHalf\) and 10 \(bestDaysShare\)\./);
+  assert.throws(() => ev(passing({ tradeInference: { notOffered: true, author: answer() } })), /^Error: BAD_RESULTS: tradeInference holds answers and notOffered/);
+  // Its own naive version: a loss still rejects; a gain without an interval caps.
+  const alone = (author) => { const p = without({ runs: { author: "a", cost_2x: "c" }, netPl: { author, cost_2x: 4800 } }); p.runSizes.a = { n: 1, contracts: 1, entries: 150 }; delete p.checks.C4; return ev(p, request({}, { author_is_naive: true })); };
+  assert.deepEqual([alone(6000).checks.C4.metrics.point, alone(6000).checks.C4.outcome], [40, "cap"]);
+  assert.equal(alone(-6000).gateFailed, true);
+});
+
 test("C10 is not run off the base costs and not counted after a failed gate", () => {
   const t = falls(0.001, -5);
   assert.equal(ev(withTrend(t), request({}, { author_costs_match_base: false })).checks.C10.status, "not_run");

@@ -21,5 +21,5 @@
   },
   "versions": { "tradeblocks": "<server version, when TradeBlocks reports it>", "optionomega": "<when known>" },
   "runFolder": "<this run folder>",
-  "_notes": "C4 of a strategy that is its own naive version and C10 come from tradeInference. C7, C8 (full record) and C9 use netPl (only a notRun goes here). Drop exitMix without author_base and every optional field you do not have. Not written here: block, runs and capture ids (the verdict script reads plugin-result.json), source, rule sheet and variants (rule-sheet.json) and flags, costs and the date range (run-request.json), all in the same folder."
+  "_notes": "C4 of a strategy that is its own naive version and C10 come from tradeInference; on a server without get_trade_inference it is { \"notOffered\": true }. C7, C8 (full record) and C9 use netPl (only a notRun goes here). Drop exitMix without author_base and every optional field you do not have. Not written here: block, runs and capture ids (the verdict script reads plugin-result.json), source, rule sheet and variants (rule-sheet.json) and flags, costs and the date range (run-request.json), all in the same folder."
 }

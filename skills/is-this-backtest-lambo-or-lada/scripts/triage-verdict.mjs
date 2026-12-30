@@ -169,7 +169,7 @@ export const rulesOf = (id, def, alone) => (id === "C4" && alone ? { ...def, ...
 const NO_STATS = (role) => `get_trade_inference of the ${role} run not read (tradeInference.${role})`;
 /** How many best days C5 leaves out: 10, in a record with fewer than 400 closing days 2.5 % of them, at least 3; half of them for the reject rule. */
 export function bestDays(closingDays) {
-  const all = Math.min(10, Math.max(3, Math.round(0.025 * closingDays)));
+  const all = closingDays === null ? 10 : Math.min(10, Math.max(3, Math.round(0.025 * closingDays)));
   return { half: Math.floor(all / 2), all, closingDays };
 }
 /** C5 from the get_statistics plWithoutBestDays rows (topDays 1 to 10) at the numbers of days this record's length gives. */
@@ -190,9 +190,15 @@ function withBestDays(supplied, raw, stats, realRole) {
  * The get_trade_inference answers in check-results.json tradeInference, per role plus latestStart: the gain per trade with
  * its interval, the realistic run's trend and closing days. declineP is the two-sided p when the line falls, else 1; goneP is
  * the same p when it also ends at or below zero, else 1. An answer whose net P&L is not the run's is refused.
+ * { notOffered: true } stands for a TradeBlocks version without the tool.
  */
 export function inference(results, realRole) {
   const out = { perTrade: {}, trend: null };
+  // A TradeBlocks version without the tool: C5 leaves out 10 days as before, the trend is not tested.
+  if (results.tradeInference?.notOffered === true) {
+    if (Object.keys(results.tradeInference).length > 1) fail("BAD_RESULTS", "tradeInference holds answers and notOffered: notOffered is only for a TradeBlocks version without get_trade_inference");
+    return { ...out, notOffered: true, bestDays: bestDays(null), trendNotRun: "this TradeBlocks version has no get_trade_inference" };
+  }
   for (const [key, x] of Object.entries(results.tradeInference ?? {})) {
     if (x == null) continue;
     if (![x.meanPerEntry, x.entries, x.closingDays].every(Number.isFinite) || ![x.ci?.low, x.ci?.high].every((v) => v === null || Number.isFinite(v)) || x.trend === undefined)
@@ -457,7 +463,10 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
   for (const id of ORDER) {
     const def = rulesOf(id, thresholds.checks[id], alone);
     const zeroGate = id === "C4" && alone, own = stats.perTrade[realRole];
-    let supplied = zeroGate ? (own ? { metrics: { point: own.mean, ciLow: own.low, ciHigh: own.high }, notRunReason: "too few trades for an interval" } : { notRun: NO_STATS(realRole) })
+    // Without the tool the mean is still known (net P&L by entries), only its interval is not.
+    const plain = zeroGate && stats.notOffered && typeof netPl[realRole] === "number" && results.runSizes[costBasis.checkedRun]?.entries > 0;
+    let supplied = plain ? { metrics: { point: netPl[realRole] / results.runSizes[costBasis.checkedRun].entries, ciLow: null, ciHigh: null }, notRunReason: "no interval: this TradeBlocks version has no get_trade_inference" }
+      : zeroGate ? (own ? { metrics: { point: own.mean, ciLow: own.low, ciHigh: own.high }, notRunReason: "too few trades for an interval" } : { notRun: NO_STATS(realRole) })
       : id === "C10" ? (stats.trend ? { metrics: stats.trend } : { notRun: NO_STATS(realRole) }) : id === "C2" ? c2 : id === "C3" ? c3FromRows(results.checks?.C3, rr, def) : fromRaw(id, results.checks?.[id], netPl, realRole, c2?.metrics?.months, rr.range);
     if (id === "C5") supplied = withBestDays(supplied, results.checks?.C5, stats, realRole);
     // C2 fixed size: the realistic run's distinct contract counts from runSizes.
@@ -537,7 +546,7 @@ export function evaluate(checkResults, { runRequest: rr, pluginResult: pr, ruleS
     }
 
     // Guard: an interval that excludes its own point estimate is unreliable.
-    if (id === "C4" && (row.status === "run" || row.status === "partial")) {
+    if (id === "C4" && !zeroGate && (row.status === "run" || row.status === "partial")) {
       const { point, ciLow, ciHigh } = row.metrics;
       const bounds = [ciLow, ciHigh].every((b) => typeof b === "number");
       if (!bounds || point < ciLow || point > ciHigh) {
@@ -799,7 +808,7 @@ export function summary(report, thresholds) {
     lines.push(
       `${id} ${r.name}: ${r.outcome.toUpperCase()}${tag} — ${detail}${flag}`,
     );
-    if (r.bestDays) lines.push(`  Best days left out: ${r.bestDays.half} (plWithoutBestHalf) and ${r.bestDays.all} (bestDaysShare) of ${r.bestDays.closingDays} closing days.`);
+    if (r.bestDays) lines.push(`  Best days left out: ${r.bestDays.half} (plWithoutBestHalf) and ${r.bestDays.all} (bestDaysShare)${r.bestDays.closingDays === null ? "" : ` of ${r.bestDays.closingDays} closing days`}.`);
     if (r.perTrade) lines.push(`  Gain per trade with its 95 % interval (information only): ${Object.entries(r.perTrade).map(([k, x]) => `${k} ${band(x)}`).join("; ")}.`);
     if (id === "C10" && r.metrics) lines.push(`  ${trendText(r.metrics)}.`);
     if (r.hint) lines.push(`  Hint: ${r.hint}`);

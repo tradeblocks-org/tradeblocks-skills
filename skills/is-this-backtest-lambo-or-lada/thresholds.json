@@ -22,10 +22,12 @@
       ],
       "get_period_returns": [],
       "stress_test": [],
-      "run_sql": [],
-      "get_trade_inference": []
+      "run_sql": []
     },
-    "description": "Minimum version, for information: an older server is detected by the tools and options below. A missing tool or option makes its check not run."
+    "description": "Minimum version, for information: an older server is detected by the tools and options below. A missing tool or option makes its check not run.",
+    "optional": {
+      "get_trade_inference": "C10 and the intervals per trade; without it C10 is listed as not tested and does not cap"
+    }
   },
   "checks": {
     "C1": {
