@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+// Second stage of is-this-backtest-lambo-or-lada, only after "continue" or "unclear": C11 fills against the option
+// quotes, C12 the gain without the market's direction, C13 more than luck in choosing the settings.
+//
+//   node triage-stage2.mjs plan    --run-folder <dir>
+//   node triage-stage2.mjs verdict --run-folder <dir> [--log <jsonl>]
+//
+// plan writes stage2-request.json: the finished tool arguments and at most two one-setting sweeps. verdict reads
+// stage2-results.json (the tools' answers) and writes stage2.json: the three checks and the verdict of both stages.
+// No statistic is computed here beyond shares and 1 - PSR^N; handover.json of stage 1 is never changed.
+
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { THRESHOLDS, fail } from "./triage-rule-sheet.mjs";
+
+const S = JSON.parse(readFileSync(THRESHOLDS, "utf8")).stage2;
+const OPS = { ">": (a, b) => a > b, ">=": (a, b) => a >= b, "<=": (a, b) => a <= b };
+const num = Number.isFinite;
+const same = (a, b) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
+const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+const months = (from, through) => (Date.parse(through) - Date.parse(from)) / 864e5 / 30.4375;
+const uniq = (list) => [...new Set(list)];
+
+// ---------------------------------------------------------------------------
+// plan
+// ---------------------------------------------------------------------------
+
+const minutes = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t ?? ""); return m ? 60 * m[1] + +m[2] : NaN; };
+/** The value a sweep path has in the settings; a time in minutes since midnight. */
+export function valueAt(settings, path) {
+  const v = path.split(".").reduce((o, k) => o?.[k], settings);
+  return path === "entryTime" ? minutes(v) : v;
+}
+
+/** The settings whose neighbours are tested, in fixed order, the author's value in the middle. The stop has C9. */
+export function sweeps(p) {
+  const k = S.sweeps.steps, out = [], skipped = [], legs = p.legs ?? [];
+  const add = (name, path, step, low, high, why) => {
+    const v = valueAt(p, path);
+    if (!num(v) || why) return skipped.push({ setting: name, reason: why ?? "not set" });
+    let start = v, end = v;
+    for (let i = 0; i < k && start - step >= low; i++) start -= step;
+    for (let i = 0; i < k && end + step <= high; i++) end += step;
+    if (start === v || end === v) return skipped.push({ setting: name, reason: `no step of ${step} to both sides of ${v}` });
+    out.push({ setting: name, dimension: { parameterPath: path, start, step, end } });
+  };
+  const dte = legs.map((l) => l.daysToExpiration), near = Math.min(...dte), front = dte.indexOf(near), back = Math.min(...dte.filter((d) => d > near));
+  add("days to expiration", `legs.${front}.daysToExpiration`, Math.max(1, Math.round(near / 10)), 1, back - 1, dte.filter((d) => d === near).length > 1 ? "several legs share the expiry; one sweep moves only one of them" : near < 3 ? "under 3 days" : null);
+  const short = legs.findIndex((l) => l.buySell === "Sell" && l.metricType === "Delta");
+  add("delta of the short leg", `legs.${short}.delta`, Math.max(1, Math.round(Math.abs(valueAt(p, `legs.${short}.delta`) ?? 0) / 10)), 1, 99,
+    short < 0 ? "no short leg is chosen by delta" : legs.some((l, i) => i !== short && l.type === legs[short].type && l.metricType !== "ChildLeg") ? "the bought leg does not move with the short leg" : null);
+  const x = p.exitConditions?.[0], target = x?.maxProfit;
+  add("profit target", "exitConditions.0.maxProfit", target >= 25 ? 5 : Math.max(1, Math.round(target / 5)), 1, Infinity, !(target > 0) ? "no profit target" : p.exitConditions.length > 1 ? "several exit groups" : x.profitType !== "Percentage" ? "not in percent" : null);
+  add("entry time", "entryTime", 15, 572, 959, p.additionalEntryTimes?.length ? "several entry times" : null);
+  return { sweeps: out.slice(0, S.sweeps.max), skipped: [...skipped, ...out.slice(S.sweeps.max).map((s) => ({ setting: s.setting, reason: `at most ${S.sweeps.max} sweeps` }))] };
+}
+
+function load(folder) {
+  const read = (n) => { try { return JSON.parse(readFileSync(join(folder, n), "utf8")); } catch (error) { fail("NOT_READY", `${n}: ${error.message}; finish steps 1-7 first`); } };
+  const h = read("handover.json"), rr = read("run-request.json"), cr = read("check-results.json");
+  if (h.verdict.value === "reject") fail("NO_STAGE2", "stage 1 rejected the strategy; the second stage is only for continue or unclear");
+  if (h.verdict.stoppedAt) fail("NO_STAGE2", `stage 1 stopped at ${h.verdict.stoppedAt}: the backtest does not trade the stated rules; fix them and run stage 1 again`);
+  const role = Object.keys(h.runs).find((r) => h.runs[r].realistic);
+  if (!role) fail("NO_STAGE2", "stage 1 has no realistic run (the author's settings on your own costs)");
+  return { h, rr, cr, role, alone: rr.flags.author_is_naive === true, settings: read(`${role}.settings.json`), netPl: cr.netPl?.[role], read };
+}
+
+export function plan(folder) {
+  const { h, rr, role, alone, settings } = load(folder), r = h.runs[role], n = h.runs.naive;
+  const strategy = r.label, coverage = rr.range, capitalBasis = { mode: "fixed", amount: rr.returnBasis?.startingFunds };
+  const { minCheckedShare: _, ...audit } = S.fillAudit;
+  const base = { blockId: "<realistic block>", strategy, capitalBasis, coverage };
+  const request = {
+    schemaVersion: "lambo-stage2-request/1", handoverSha256: sha256(join(folder, "handover.json")),
+    blocks: { realistic: { role, label: strategy, captureId: r.captureId, savedBacktestId: r.savedBacktestId }, ...(alone || !n ? {} : { naive: { role: "naive", label: n.label, captureId: n.captureId, savedBacktestId: n.savedBacktestId } }) },
+    calls: {
+      audit_fills: { blockId: "<realistic block>", strategy, underlying: settings.underlying, ...audit },
+      get_benchmark_alpha: { ...base, benchmark: { ticker: settings.underlying }, riskFree: "DTB3", hac: {} },
+      get_sharpe_inference: { ...base, trials: [1], grid: "xnys", ...(alone ? {} : { baseline: { blockId: "<naive block>", strategy: n?.label ?? null } }) },
+    },
+    optimizations: { settingsFile: `${role}.settings.json`, savedBacktestId: r.savedBacktestId, ...sweeps(settings) },
+  };
+  writeFileSync(join(folder, "stage2-request.json"), JSON.stringify(request, null, 2) + "\n");
+  return request;
+}
+
+// ---------------------------------------------------------------------------
+// verdict
+// ---------------------------------------------------------------------------
+
+const bad = (what) => fail("BAD_RESULTS", what);
+const untested = (reason) => ({ status: "not_run", outcome: "pass", reason });
+
+/** Applies a check's rules; a metric that is null decides nothing. */
+function judged(id, metrics, extra = {}) {
+  const triggered = S.checks[id].rules.filter((r) => num(metrics[r.metric]) && OPS[r.op](metrics[r.metric], r.value));
+  return { status: "run", outcome: triggered.some((r) => r.outcome === "reject") ? "reject" : triggered.length ? "cap" : "pass", metrics, triggered: triggered.map((r) => r.metric), ...extra };
+}
+
+/** The reason an answer is missing, or null when it is there. */
+const missing = (x, tool) => (x == null ? `${tool} not read` : typeof x.notRun === "string" ? x.notRun : null);
+
+function fills(a, { label, netPl }) {
+  const why = missing(a, "audit_fills");
+  if (why) return untested(why);
+  if (!same(a.strategy, label)) bad(`fillAudit is of ${JSON.stringify(a.strategy)}, not of the realistic run ${JSON.stringify(label)}`);
+  const c = a.counts ?? {};
+  if (!["sampled", "quoted", "outsideQuotes", "artifacts"].every((k) => num(c[k]))) bad("fillAudit is the audit_fills answer with its counts");
+  // counts.outsideQuotes counts fills (each leg's entry and the exit), counts.artifacts trades.
+  const sample = Array.isArray(a.sample) ? a.sample : [], flagged = sample.filter((t) => t.artifacts?.length);
+  const outside = (t) => (t.findings ?? []).filter((f) => f.outsideQuotes === true).length;
+  if (flagged.length !== c.artifacts || sample.reduce((n, t) => n + outside(t), 0) !== c.outsideQuotes)
+    bad(`fillAudit.sample does not hold the ${c.artifacts} trades with an artifact and the ${c.outsideQuotes} fills outside the quotes of its counts: save each of those trades as answered`);
+  if (!c.quoted) return untested(a.notRunReason ?? "no option quotes for the sampled trades");
+  const gross = flagged.reduce((s, t) => s + Math.abs(t.pl), 0);
+  const metrics = { checked: c.quoted, sampled: c.sampled, checkedShare: c.quoted / c.sampled, outsideTrades: sample.filter(outside).length, outsideShare: sample.filter(outside).length / c.quoted, badQuoteTrades: flagged.length, badQuotePlShare: netPl > 0 ? gross / netPl : null, tradesInRecord: a.tradesInRecord ?? null, tradesInQuoteRange: a.tradesInQuoteRange ?? null };
+  const row = judged("C11", metrics, { flagged: flagged.map(({ dateOpened, timeOpened, dateClosed, pl }) => ({ dateOpened, timeOpened, dateClosed, pl })) });
+  return row.outcome === "pass" && metrics.checkedShare < S.fillAudit.minCheckedShare
+    ? { ...untested(`option quotes for only ${c.quoted} of ${c.sampled} sampled trades (a trade whose legs all expire is not compared)`), metrics } : row;
+}
+
+/** Both daily-log tools: the run itself, marked daily equity, the fixed capital of stage 1. */
+function sameSeries(a, what, { label, funds }) {
+  if (!same(a.strategy, label)) bad(`${what} is of ${JSON.stringify(a.strategy)}, not of the realistic run ${JSON.stringify(label)}`);
+  if (a.seriesSource !== "dailyLog") bad(`${what} does not rest on the daily log (seriesSource ${JSON.stringify(a.seriesSource)})`);
+  if (a.capitalBasis?.mode !== "fixed" || a.capitalBasis.amount !== funds) bad(`${what} is on capital ${JSON.stringify(a.capitalBasis)}, stage 1 on fixed ${funds}`);
+}
+
+function direction(a, ctx) {
+  const why = missing(a, "get_benchmark_alpha");
+  if (why) return untested(why);
+  sameSeries(a, "alpha", ctx);
+  if (!same(a.benchmark?.ticker, ctx.underlying)) bad(`alpha is against ${JSON.stringify(a.benchmark?.ticker)}, the strategy trades ${ctx.underlying}`);
+  const { from, through } = a.window ?? {};
+  if (!from || !through || from < ctx.range.from || through > ctx.range.through) bad(`alpha's window ${from} to ${through} is not inside the record ${ctx.range.from} to ${ctx.range.through}`);
+  if (![a.alphaUsdPerDay, a.alpha?.se].every(num)) bad("alpha is the get_benchmark_alpha answer unchanged (alphaUsdPerDay, alpha.se)");
+  if (months(from, through) < S.minAlphaMonths) return untested(`daily bars of ${ctx.underlying} for only ${Math.floor(months(from, through))} months of the record, ${S.minAlphaMonths} needed`);
+  const half = 1.959964 * a.alpha.se * ctx.funds;
+  return judged("C12", { alphaPerDay: a.alphaUsdPerDay, alphaLow: a.alphaUsdPerDay - half, alphaHigh: a.alphaUsdPerDay + half, beta: a.beta?.estimate ?? null, p: a.alpha.p ?? null, from, through });
+}
+
+/** One sweep: its cells in order, the author's cell, and the neighbours up to two steps away. */
+function sweep(o, { settings, netPl }) {
+  const id = o.optimizationId, path = o.dimensions?.[0]?.parameterPath;
+  if (o.dimensions?.length !== 1 || !Array.isArray(o.cells) || o.cells.length !== o.totalCount) bad(`optimization ${id}: save the whole get_optimization_results answer of a sweep of one setting (every cell)`);
+  const cells = o.cells.map((c) => ({ value: c.coordinate[0].value, profit: num(c.profit) ? c.profit : null })).sort((a, b) => a.value - b.value);
+  const own = valueAt(settings, path), at = cells.findIndex((c) => c.value === own);
+  if (at < 0) bad(`optimization ${id}: the author's ${path} ${own} is not one of its cells`);
+  const label = o.dimensions[0].label ?? path;
+  // The author's cell is the realistic run itself; another gain means another base backtest.
+  if (cells[at].profit === null || Math.abs(cells[at].profit - netPl) > Math.max(1, 0.01 * Math.abs(netPl)))
+    bad(`optimization ${id}: its cell at the author's ${label} ${own} makes ${cells[at].profit}, the realistic run ${netPl}: it was run from another backtest`);
+  const near = cells.filter((c, i) => i !== at && Math.abs(i - at) <= S.sweeps.steps && c.profit !== null);
+  return { optimizationId: id, path, label, own, cells, near };
+}
+
+function luck(res, ctx) {
+  const s = res.sharpe, why = missing(s, "get_sharpe_inference"), list = Array.isArray(res.sweeps) ? res.sweeps : [];
+  if (res.authorTrials !== null && !(Number.isInteger(res.authorTrials) && res.authorTrials > 0)) bad("authorTrials is the number of variants the author says he tried, null when unknown");
+  if (!why) {
+    sameSeries(s, "sharpe", ctx);
+    if (ctx.alone ? s.baselineStrategy != null : !same(s.baselineStrategy, ctx.naive)) bad(`sharpe is over ${JSON.stringify(s.baselineStrategy ?? null)}, ${ctx.alone ? "the strategy is its own naive version: no baseline" : `the naive run is ${JSON.stringify(ctx.naive)}`}`);
+    if (s.window?.from !== ctx.range.from || s.window?.through !== ctx.range.through) bad(`sharpe covers ${s.window?.from} to ${s.window?.through}, the record is ${ctx.range.from} to ${ctx.range.through}`);
+    if (!(s.psr >= 0 && s.psr <= 1)) bad("sharpe is the get_sharpe_inference answer unchanged (psr)");
+  }
+  const done = list.map((o) => sweep(o, ctx));
+  if (uniq(done.map((d) => d.path)).length !== done.length) bad("two sweeps of the same setting: save one");
+  const near = done.flatMap((d) => d.near), enough = near.length >= S.sweeps.minNeighbours;
+  if (why && !enough) return untested([why, list.length ? `only ${near.length} neighbour settings` : (res.sweepsNotRun ?? "no neighbour settings run")].join("; "));
+  const assumed = res.authorTrials === null, cells = done.reduce((n, d) => n + d.cells.length - 1, 1);
+  const trials = (assumed ? S.defaultAuthorTrials : res.authorTrials) + (done.length ? cells : 0);
+  const metrics = { luckP: why ? null : 1 - s.psr ** trials, trials, authorTrialsAssumed: assumed, neighbours: near.length, losingNeighbours: near.filter((c) => c.profit <= 0).length, losingNeighbourShare: enough ? near.filter((c) => c.profit <= 0).length / near.length : null };
+  const parts = [why && `luck: ${why}`, !enough && `neighbour settings: ${list.length ? `only ${near.length}` : (res.sweepsNotRun ?? "not run")}`].filter(Boolean);
+  return judged("C13", metrics, { sweeps: done.map(({ path, label, own, cells: c }) => ({ path, label, own, cells: c })), ...(parts.length ? { status: "partial", reason: parts.join("; ") } : {}) });
+}
+
+export function evaluate2(res, { h, rr, role, alone, settings, netPl }) {
+  const ctx = { label: h.runs[role].label, naive: h.runs.naive?.label, netPl, alone, settings, underlying: settings.underlying, range: rr.range, funds: rr.returnBasis?.startingFunds };
+  const checks = { C11: fills(res.fillAudit, ctx), C12: direction(res.alpha, ctx), C13: luck(res, ctx) };
+  for (const id of Object.keys(checks)) checks[id] = { name: S.checks[id].name, ...checks[id] };
+  const by = (o) => Object.keys(checks).filter((id) => checks[id].outcome === o), failing = by("reject"), capping = by("cap");
+  return {
+    checks, failing, capping, stage1: h.verdict.value,
+    verdict: failing.length ? "reject" : capping.length || h.verdict.value === "unclear" ? "unclear" : "continue",
+    notTested: Object.entries(checks).filter(([, c]) => c.reason).map(([id, c]) => ({ id, name: c.name, status: c.status, reason: c.reason })),
+  };
+}
+
+export function verdict(folder, log) {
+  const ctx = load(folder), sha = sha256(join(folder, "handover.json"));
+  if (ctx.read("stage2-request.json").handoverSha256 !== sha) fail("NOT_READY", "stage 1 ran again after the plan: run triage-stage2.mjs plan again");
+  const report = { schemaVersion: "lambo-stage2/1", handoverSha256: sha, skillVersion: ctx.h.skill.version, thresholdsSha256: sha256(THRESHOLDS), ...evaluate2(ctx.read("stage2-results.json"), ctx) };
+  writeFileSync(join(folder, "stage2.json"), JSON.stringify(report, null, 2) + "\n");
+  if (log) appendFileSync(log, JSON.stringify({ stage: 2, source: ctx.h.source?.ref ?? null, block: ctx.h.block, ...report }) + "\n");
+  return report;
+}
+
+/** stage2.json of a run folder, null without a second stage; one of an older stage 1 is refused. */
+export function readStage2(folder) {
+  const path = join(folder, "stage2.json");
+  if (!existsSync(path)) return null;
+  const s = JSON.parse(readFileSync(path, "utf8"));
+  if (s.handoverSha256 !== sha256(join(folder, "handover.json"))) throw new Error("NOT_READY: stage2.json belongs to an earlier stage 1; run the second stage again or delete the file");
+  return s;
+}
+
+function main(argv) {
+  const [command, ...rest] = argv, a = {};
+  for (let i = 0; i < rest.length; i += 2) {
+    if (!["--run-folder", "--log"].includes(rest[i]) || rest[i + 1] === undefined) fail("USAGE", "triage-stage2.mjs plan|verdict --run-folder <dir> [--log <jsonl>]");
+    a[rest[i].slice(2)] = rest[i + 1];
+  }
+  if (!["plan", "verdict"].includes(command) || !a["run-folder"] || (command === "plan" && a.log)) fail("USAGE", "triage-stage2.mjs plan|verdict --run-folder <dir> [--log <jsonl>]");
+  return command === "plan" ? plan(a["run-folder"]) : verdict(a["run-folder"], a.log);
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    process.stdout.write(JSON.stringify(main(process.argv.slice(2)), null, 2) + "\n");
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
+}

@@ -1,0 +1,188 @@
+// The second stage (triage-stage2.mjs): the plan, C11-C13, the verdict of both stages and the overview with it.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+
+import { main as overview } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-overview.mjs";
+import { plan, sweeps, verdict } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-stage2.mjs";
+import { run } from "../skills/is-this-backtest-lambo-or-lada/scripts/triage-verdict.mjs";
+import { BASE_COSTS, fixtures, skill, thresholds } from "./triage-helpers.mjs";
+
+const ROOT = mkdtempSync(join(tmpdir(), "stage2-"));
+after(() => rmSync(ROOT, { recursive: true, force: true }));
+
+const leg = (id, buySell, dte, over = {}) => ({ id, type: "Put", buySell, quantity: 1, daysToExpiration: dte, metricType: buySell === "Sell" ? "Delta" : "ChildLeg", ...(buySell === "Sell" ? { delta: 30 } : { parentId: "s", childMetricType: "ParentOffset", parentStrikeOffset: -50 }), ...over });
+const settings = (over = {}, exit = {}) => ({ underlying: "SPX", rangeStart: "2022-06-06", rangeEnd: "2025-12-29", startingFunds: 100000, entryTime: "10:00:00", weeklyEntries: ["Monday"], allocationPercentage: 0, maxContractsPerTrade: 1,
+  legs: [leg("s", "Sell", 7), leg("b", "Buy", 7)], exitConditions: [{ id: "e", legIds: ["s", "b"], maxProfit: 50, profitType: "Percentage", ...exit }], ...BASE_COSTS, ...over });
+
+/** The run folder of A3 (stage 1: continue) with its verdict written; `change` edits the check results. */
+function folder(name = "A3", change = () => {}) {
+  const dir = mkdtempSync(join(ROOT, "f-"));
+  cpSync(join(fixtures, name), dir, { recursive: true });
+  const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8")), write = (f, x) => writeFileSync(join(dir, f), JSON.stringify(x));
+  const cr = read("check-results.json");
+  change(cr);
+  write("check-results.json", cr);
+  write("author.settings.json", settings());
+  write("naive.settings.json", settings({}, { maxProfit: null }));
+  run(["--results", join(dir, "check-results.json")]);
+  return { dir, read, write };
+}
+
+const sweepOf = (path, own, step, ownProfit, others) => {
+  const values = others.length === 2 ? [own - step, own, own + step] : [own - 2 * step, own - step, own, own + step, own + 2 * step];
+  const cells = values.map((value) => ({ coordinate: [{ parameterPath: path, value }], profit: value === own ? ownProfit : others.shift() }));
+  return { optimizationId: path, dimensions: [{ parameterPath: path, label: path }], cells, totalCount: cells.length };
+};
+/** Answers of a strategy that passes everything; `over` replaces single ones. */
+function answers(f, over = {}) {
+  const h = f.read("handover.json"), rr = f.read("run-request.json"), net = f.read("check-results.json").netPl.author, strategy = h.runs.author.label;
+  const series = { strategy, seriesSource: "dailyLog", capitalBasis: { mode: "fixed", amount: rr.returnBasis.startingFunds } };
+  return {
+    authorTrials: null,
+    fillAudit: { strategy, counts: { sampled: 50, quoted: 50, outsideQuotes: 0, artifacts: 0 }, sample: [], tradesInRecord: 180, tradesInQuoteRange: 180 },
+    alpha: { ...series, benchmark: { ticker: "SPX" }, window: { ...rr.range }, alphaUsdPerDay: 10, alpha: { se: 0.00002, p: 0.001 }, beta: { estimate: 0.1 } },
+    sharpe: { ...series, baselineStrategy: h.runs.naive.label, window: { ...rr.range }, psr: 0.99999 },
+    sweeps: [sweepOf("legs.0.delta", 30, 3, net, [1, 1, 1, 1]), sweepOf("exitConditions.0.maxProfit", 50, 5, net, [1, 1, 1, 1])],
+    ...over,
+  };
+}
+const judge = (f, over) => { plan(f.dir); f.write("stage2-results.json", answers(f, over)); return verdict(f.dir); };
+
+test("the plan: finished arguments and at most two sweeps, two steps around the author's value", () => {
+  const f = folder(), p = plan(f.dir);
+  assert.equal(p.calls.get_sharpe_inference.baseline.strategy, f.read("handover.json").runs.naive.label);
+  assert.deepEqual(p.calls.get_benchmark_alpha.coverage, f.read("run-request.json").range);
+  assert.equal(p.calls.audit_fills.minCheckedShare, undefined);
+  assert.deepEqual(p.optimizations.sweeps.map((s) => s.dimension), [{ parameterPath: "legs.0.delta", start: 24, step: 3, end: 36 }, { parameterPath: "exitConditions.0.maxProfit", start: 40, step: 5, end: 60 }]);
+  assert.deepEqual(p.optimizations.skipped.map((s) => s.setting), ["days to expiration", "entry time"]);
+});
+
+test("a sweep stays inside what the strategy allows: the front leg of a calendar below the back leg, a lone entry time in Option Omega's window", () => {
+  const cal = settings({ legs: [leg("s", "Sell", 60, { metricType: "StrikeOffset" }), leg("b", "Buy", 66)], entryTime: "15:40:00" }, { maxProfit: null });
+  assert.deepEqual(sweeps(cal).sweeps.map((s) => s.dimension), [{ parameterPath: "entryTime", start: 910, step: 15, end: 955 }]);
+  assert.match(sweeps(cal).skipped[0].reason, /no step of 6 to both sides of 60/);
+  const wide = settings({ legs: [leg("s", "Sell", 60, { metricType: "StrikeOffset" }), leg("b", "Buy", 90)] });
+  assert.deepEqual(sweeps(wide).sweeps[0].dimension, { parameterPath: "legs.0.daysToExpiration", start: 48, step: 6, end: 72 });
+  assert.match(sweeps(settings({ additionalEntryTimes: ["11:00:00"] })).skipped.at(-1).reason, /several entry times/);
+});
+
+test("stage 2 is refused after a reject and after a stop at C3", () => {
+  assert.throws(() => plan(folder("A2").dir), /^Error: NO_STAGE2: stage 1 rejected/);
+  assert.throws(() => plan(folder("A5").dir), /^Error: NO_STAGE2/);
+  assert.throws(() => plan(mkdtempSync(join(ROOT, "empty-"))), /^Error: NOT_READY: handover\.json/);
+});
+
+test("everything passes: continue; handover.json is not touched; the log gets one stage-2 line", () => {
+  const f = folder(), before = readFileSync(join(f.dir, "handover.json"), "utf8");
+  plan(f.dir);
+  f.write("stage2-results.json", answers(f));
+  const log = join(f.dir, "log.jsonl"), r = verdict(f.dir, log);
+  assert.deepEqual([r.stage1, r.verdict, r.notTested], ["continue", "continue", []]);
+  // 100 assumed variants and 9 cells; the author's cell counts once.
+  assert.equal(r.checks.C13.metrics.trials, 109);
+  assert.equal(readFileSync(join(f.dir, "handover.json"), "utf8"), before);
+  assert.equal(JSON.parse(readFileSync(log, "utf8")).stage, 2);
+});
+
+test("C13: likely luck is a caution, never a reject; the author's own number of variants replaces the assumed one", () => {
+  const f = folder(), at = (psr, over = {}) => judge(f, { sharpe: { ...answers(f).sharpe, psr }, ...over });
+  assert.deepEqual([at(0.5).checks.C13.outcome, at(0.5).verdict], ["cap", "unclear"]);
+  assert.equal(at(0.999).checks.C13.outcome, "cap");
+  assert.equal(at(0.999, { authorTrials: 5 }).checks.C13.outcome, "pass");
+  assert.ok(Math.abs(at(0.999).checks.C13.metrics.luckP - (1 - 0.999 ** 109)) < 1e-12);
+  assert.throws(() => at(0.999, { authorTrials: undefined }), /BAD_RESULTS: authorTrials/);
+});
+
+test("C13: most neighbour settings losing money rejects, half of them does not", () => {
+  const f = folder(), net = f.read("check-results.json").netPl.author;
+  const at = (a, b) => judge(f, { sweeps: [sweepOf("legs.0.delta", 30, 3, net, a), sweepOf("exitConditions.0.maxProfit", 50, 5, net, b)] });
+  assert.equal(at([-1, -1, 1, 1], [-1, -1, 1, 1]).verdict, "continue");
+  const r = at([-1, -1, 0, 1], [-1, -1, 1, 1]);
+  assert.deepEqual([r.verdict, r.failing, r.checks.C13.metrics.losingNeighbours], ["reject", ["C13"], 5]);
+});
+
+test("C13: only the cells up to two steps away are neighbours; a cell that failed is none", () => {
+  const f = folder(), net = f.read("check-results.json").netPl.author, s = sweepOf("legs.0.delta", 30, 3, net, [1, 1, 1, 1]);
+  s.cells.push(...[39, 42].map((value) => ({ coordinate: [{ value }], profit: -1 })));
+  s.cells[0].profit = null;
+  s.totalCount = 7;
+  const r = judge(f, { sweeps: [s, sweepOf("exitConditions.0.maxProfit", 50, 5, net, [1, 1, 1, 1])] }).checks.C13.metrics;
+  assert.deepEqual([r.neighbours, r.losingNeighbours, r.trials], [7, 0, 111]);
+});
+
+test("C13: a sweep from another backtest, a cut one or one without the author's cell is refused", () => {
+  const f = folder(), net = f.read("check-results.json").netPl.author, one = (o) => () => judge(f, { sweeps: [o] });
+  assert.throws(one(sweepOf("legs.0.delta", 30, 3, net * 1.1, [1, 1, 1, 1])), /BAD_RESULTS: .*it was run from another backtest/);
+  assert.throws(one({ ...sweepOf("legs.0.delta", 30, 3, net, [1, 1, 1, 1]), totalCount: 9 }), /BAD_RESULTS: .*every cell/);
+  assert.throws(one(sweepOf("legs.0.delta", 31, 3, net, [1, 1, 1, 1])), /BAD_RESULTS: .*is not one of its cells/);
+});
+
+test("C11: fills outside the quotes and gains at bad quotes are a caution; too few quotes: not tested", () => {
+  const f = folder(), a = answers(f).fillAudit, net = f.read("check-results.json").netPl.author;
+  const at = (counts, sample = []) => judge(f, { fillAudit: { ...a, counts: { ...a.counts, ...counts }, sample } }).checks.C11;
+  const trade = (pl, artifacts, outside = 0) => ({ dateOpened: "2024-01-08", timeOpened: "10:00:00", dateClosed: "2024-01-09", pl, artifacts, findings: Array.from({ length: outside }, () => ({ outsideQuotes: true })) });
+  assert.equal(at({ artifacts: 1 }, [trade(-0.1 * net, [{}])]).outcome, "cap");
+  assert.equal(at({ artifacts: 1 }, [trade(0.09 * net, [{}])]).outcome, "pass");
+  // One trade with three fills outside is one trade.
+  assert.equal(at({ outsideQuotes: 3 }, [trade(1, [], 3)]).metrics.outsideTrades, 1);
+  assert.equal(at({ outsideQuotes: 6 }, Array.from({ length: 6 }, () => trade(1, [], 1))).outcome, "cap");
+  assert.deepEqual([at({ quoted: 24 }).status, at({ quoted: 24 }).outcome, at({ quoted: 25 }).status], ["not_run", "pass", "run"]);
+  assert.equal(at({ quoted: 0 }).status, "not_run");
+  assert.throws(() => at({ artifacts: 1 }), /BAD_RESULTS: fillAudit\.sample does not hold/);
+});
+
+test("C12: an interval that holds zero is a caution; a short window is not tested", () => {
+  const f = folder(), a = answers(f).alpha;
+  assert.equal(judge(f, { alpha: { ...a, alpha: { se: 0.0001 } } }).checks.C12.outcome, "cap");
+  assert.equal(judge(f, { alpha: { ...a, alphaUsdPerDay: -10 } }).verdict, "unclear");
+  const r = judge(f, { alpha: { ...a, window: { from: "2025-01-02", through: "2025-12-29" } } });
+  assert.deepEqual([r.checks.C12.status, r.verdict], ["not_run", "continue"]);
+  assert.match(r.notTested[0].reason, /for only 11 months of the record, 24 needed/);
+});
+
+test("answers of another run, capital, window or without a daily log are refused", () => {
+  const f = folder(), { alpha, sharpe, fillAudit } = answers(f);
+  for (const over of [{ alpha: { ...alpha, strategy: "x" } }, { alpha: { ...alpha, seriesSource: "trades" } }, { alpha: { ...alpha, capitalBasis: { mode: "fixed", amount: 1 } } }, { alpha: { ...alpha, benchmark: { ticker: "SPY" } } },
+    { sharpe: { ...sharpe, baselineStrategy: null } }, { sharpe: { ...sharpe, window: { from: "2023-01-03", through: "2025-12-29" } } }, { sharpe: { ...sharpe, psr: undefined } }, { fillAudit: { ...fillAudit, strategy: "x" } }])
+    assert.throws(() => judge(f, over), /^Error: BAD_RESULTS/, JSON.stringify(over));
+});
+
+test("nothing could be tested: the verdict of stage 1 stands and every gap is named", () => {
+  const none = { notRun: "no such tool" }, r = judge(folder(), { fillAudit: none, alpha: none, sharpe: none, sweeps: [], sweepsNotRun: "no ok for the sweeps" });
+  assert.deepEqual([r.verdict, r.notTested.map((n) => n.id)], ["continue", ["C11", "C12", "C13"]]);
+  assert.match(r.notTested[2].reason, /no such tool; no ok for the sweeps/);
+  const half = judge(folder(), { sweeps: [], sweepsNotRun: "no ok for the sweeps" }).checks.C13;
+  assert.deepEqual([half.status, half.outcome, half.metrics.trials, half.reason], ["partial", "pass", 100, "neighbour settings: no ok for the sweeps"]);
+});
+
+test("an unclear stage 1 stays at most unclear", () => {
+  const f = folder("A3", (cr) => { delete cr.checks.C6; });
+  assert.deepEqual([judge(f).stage1, judge(f).verdict], ["unclear", "unclear"]);
+});
+
+test("the overview shows all checks and the verdict of both stages, and refuses a second stage of an older stage 1", () => {
+  const f = folder();
+  judge(f, { sharpe: { ...answers(f).sharpe, psr: 0.9 }, alpha: { notRun: "no such tool" } });
+  const text = overview(["--run-folder", f.dir]), d = f.read("overview.json");
+  assert.match(text, /\*\*Verdict: unclear\*\*, caution or not run: C13\. Both stages; stage 1 alone: continue\./);
+  assert.match(text, /\*\*Not tested:\*\* .*C12 .*\(no such tool\)/);
+  assert.deepEqual(d.checks.map((c) => c.id), [...Object.keys(thresholds.checks), ...Object.keys(thresholds.stage2.checks)]);
+  assert.equal(d.verdict, "unclear");
+  assert.match(d.checks.at(-1).result, /^Luck alone looks this good in over 99 % of cases \(109 tries assumed\); 0 of 8 neighbours lose$/);
+  assert.doesNotMatch(text + JSON.stringify(d), /NaN|undefined/);
+  f.write("check-results.json", { ...f.read("check-results.json"), runAt: "2027-01-01T00:00:00Z" });
+  run(["--results", join(f.dir, "check-results.json")]);
+  assert.throws(() => overview(["--run-folder", f.dir]), /NOT_READY: stage2\.json belongs to an earlier stage 1/);
+  assert.throws(() => verdict(f.dir), /NOT_READY: stage 1 ran again after the plan/);
+});
+
+test("the command line: usage, and an error on stderr with exit 1", () => {
+  const cli = (...a) => spawnSync(process.execPath, [join(skill, "scripts", "triage-stage2.mjs"), ...a], { encoding: "utf8" });
+  assert.match(cli("plan").stderr, /^USAGE/);
+  assert.equal(cli("grade", "--run-folder", ROOT).status, 1);
+  assert.equal(JSON.parse(cli("plan", "--run-folder", folder().dir).stdout).schemaVersion, "lambo-stage2-request/1");
+});

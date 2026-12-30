@@ -1,0 +1,8 @@
+{
+  "authorTrials": null,
+  "fillAudit": { "notRun": "<reason, or the audit_fills answer>" },
+  "alpha": { "notRun": "<reason, or the get_benchmark_alpha answer>" },
+  "sharpe": { "notRun": "<reason, or the get_sharpe_inference answer>" },
+  "sweeps": [],
+  "sweepsNotRun": "<reason when no sweep ran>"
+}

@@ -1,10 +1,10 @@
 ---
 name: is-this-backtest-lambo-or-lada
-description: Triage of a third-party option strategy on SPX, or another underlying with its own base cost scenario (refused otherwise), from its description or an existing Option Omega backtest - continue, reject or unclear from fixed checks (baseline vs. naive version, top-day dependence, decline over the years, stress, 2x slippage, sample size and fixed size, expiry calendar, fidelity to the source) and fixed thresholds, on the user's own base costs. Use when someone asks whether a published or shared options strategy or backtest is worth a closer look, "lambo or lada" or "is this backtest real", with the strategy given as a description (typed, a file, or text from a link) or a saved Option Omega backtest.
-compatibility: Requires the TradeBlocks MCP server (4.8.0 or later) with the tools and options in thresholds.json (requires); a check whose tool or option is missing is reported as not run. C10 and the intervals per trade need get_trade_inference (after 4.8.0). Node.js for the scripts; Python 3.9+ with matplotlib only for the optional PNG pictures. The official Option Omega MCP connector (the skill runs the backtests after the user's ok) and oo-capture.
+description: Triage of a third-party option strategy on SPX, or another underlying with its own base cost scenario (refused otherwise), from its description or an existing Option Omega backtest - continue, reject or unclear from fixed checks (baseline vs. naive version, top-day dependence, decline over the years, stress, 2x slippage, sample size and fixed size, expiry calendar, fidelity to the source) and fixed thresholds, with an optional second stage (fills against option quotes, gain without market direction, luck in choosing the settings), on the user's own base costs. Use when someone asks whether a published or shared options strategy or backtest is worth a closer look, "lambo or lada" or "is this backtest real", with the strategy given as a description (typed, a file, or text from a link) or a saved Option Omega backtest.
+compatibility: Requires the TradeBlocks MCP server (4.8.0 or later) with the tools and options in thresholds.json (requires); a check whose tool or option is missing is reported as not run. C10 and the second stage need tools newer than 4.8.0. Node.js for the scripts; Python 3.9+ with matplotlib only for the optional PNG pictures. The official Option Omega MCP connector (the skill runs the backtests after the user's ok) and oo-capture.
 metadata:
   author: carstenf
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Is this backtest Lambo or Lada?
@@ -34,6 +34,7 @@ Tick off this checklist:
 - [ ] 6. Fragility checks C5 C6 C7 C8 C9 (all of them; C10 comes from step 4's trade inference)
 - [ ] 7. Verdict script, log line, summary
 - [ ] 8. Overview
+- [ ] 9. Second stage, when the user wants it (triage-stage2.mjs)
 ```
 
 ### 1. Inputs and capabilities
@@ -119,12 +120,16 @@ The script computes C1, the C2 months, C3 and the C5–C10 metrics from these nu
 
 When the user then wants the naive version checked: a new triage in its own run folder, `naive.settings.json` as `source.settings.json`, and in `names.json` `savedBacktest` and `"naiveOf": "<name of the first run folder>"`; its runs need the user's ok as always.
 
+### 9. Second stage (optional)
+
+After **continue** or **unclear** (not after a stop at C3) offer it in one sentence: three deeper checks, C11 fills against real option quotes, C12 the gain without the market's direction, C13 more than luck in choosing the settings; it costs at most two Option Omega optimizations. Only on the user's yes, follow [references/stage2.md](references/stage2.md); it ends in one verdict for both stages and the same overview, now with all checks.
+
 ## Interpretation
 
 - **Not advice.** Never tell the user to buy, sell, hold, trade or size anything, not even when asked: say what the data show, and that the decision is theirs. Keep the "Not advice" line in everything you show or pass on.
-- Your two sentences never explain away an exit-mix change, example costs or a check not run; a continue means due diligence next, not money.
+- Your two sentences never explain away an exit-mix change, example costs or a check not run; a continue means a closer look next, not money.
 - The thresholds are draft values, not calibrated on real strategies; the summary says so, and so do you when asked how sure the verdict is.
-- Name each result's population and limit; never call a strategy "robust"; triage is not adjusted for variants tried.
+- Name each result's population and limit; never call a strategy "robust"; stage 1 is not adjusted for variants tried (C13 is).
 - The verdict rests on a single in-sample record.
 - **Intervals.** They show how far the gain per trade could move by chance alone; one that holds zero may be chance. They come from drawing blocks of entry days and are somewhat too narrow when many trades overlap. Beside C7, C8 and C9 they decide nothing.
 - **C10** is a straight line: one bad last year can tilt it, so look at the years picture. A fall that is less than 90 % likely is shown to be watched and does not count.

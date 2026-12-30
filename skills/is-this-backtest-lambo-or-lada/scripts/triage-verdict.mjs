@@ -29,7 +29,7 @@ import { THRESHOLDS, fail, hasDescription, requireSource, validateRuleSheet } fr
 
 export { THRESHOLDS, hasDescription, validateRuleSheet };
 
-export const SKILL_VERSION = "1.3.0";
+export const SKILL_VERSION = "1.4.0";
 // Content hash of this script: identifies the exact verdict logic in the log.
 const SCRIPT_SHA256 = createHash("sha256")
   .update(readFileSync(fileURLToPath(import.meta.url)))

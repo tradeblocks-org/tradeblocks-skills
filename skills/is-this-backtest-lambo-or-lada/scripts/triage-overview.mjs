@@ -5,15 +5,18 @@
 //   node triage-overview.mjs --run-folder <dir>
 //
 // Reads handover.json, check-results.json, run-request.json, rule-sheet.json, names.json and the settings files; writes
-// overview.md (also on stdout) and overview.json, which render_overview.py can draw.
+// overview.md (also on stdout) and overview.json, which render_overview.py can draw. With stage2.json (triage-stage2.mjs)
+// its three checks are added and the verdict is the one of both stages.
 
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hasDescription } from "./triage-rule-sheet.mjs";
+import { THRESHOLDS, hasDescription } from "./triage-rule-sheet.mjs";
 import { plain } from "./triage-run-request.mjs";
+import { readStage2 } from "./triage-stage2.mjs";
 import { NOT_ADVICE, inference, trendText } from "./triage-verdict.mjs";
 
+const THRESHOLDS2 = JSON.parse(readFileSync(THRESHOLDS, "utf8")).stage2;
 const usd = (v, digits = 0) => `${Number(v.toFixed(digits)) < 0 ? "-" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 const pct = (v, digits = 0) => `${(100 * v).toFixed(digits)} %`;
 const band = (x, digits = 0) => (typeof x.low === "number" && typeof x.high === "number" ? `[${usd(x.low, digits)}, ${usd(x.high, digits)}]` : "[too few trades]");
@@ -72,6 +75,23 @@ export function cards(h, stats, rr) {
   });
 }
 
+const limit2 = (id, metric) => THRESHOLDS2.checks[id].rules.find((r) => r.metric === metric).value;
+/** The cards of the second stage, in the form of cards(). */
+export function cards2(s) {
+  const luck = (p) => (p > 0.99 ? "over 99 %" : p < 0.01 ? "under 1 %" : pct(p));
+  const text = {
+    C11: ["Fills", "Do the fills match real option quotes?", (m) => `${m.checked} trades checked: ${m.outsideTrades} outside the quotes, ${m.badQuoteTrades} at a bad quote${m.badQuoteTrades && m.badQuotePlShare !== null ? ` (${pct(m.badQuotePlShare)} of the gain)` : ""}`,
+      () => `at most ${pct(limit2("C11", "outsideShare"))} outside; bad quotes under ${pct(limit2("C11", "badQuotePlShare"))} of the gain`],
+    C12: ["Market direction", "Is there a gain without the market's direction?", (m) => `${m.alphaPerDay < 0 ? "" : "+"}${usd(m.alphaPerDay, 2)} per day ${band({ low: m.alphaLow, high: m.alphaHigh }, 2)}, ${month(m.from)} to ${month(m.through)}`, () => "the whole interval above zero"],
+    C13: ["Luck", "More than luck in choosing the settings?", (m) => [m.luckP !== null && `Luck alone looks this good in ${luck(m.luckP)} of cases (${m.trials} tries${m.authorTrialsAssumed ? " assumed" : ""})`, m.losingNeighbourShare !== null && `${m.losingNeighbours} of ${m.neighbours} neighbours lose`].filter(Boolean).join("; "),
+      () => `luck alone in under ${pct(limit2("C13", "luckP"))} of cases; rejects when most neighbour settings lose money`],
+  };
+  return Object.entries(text).map(([id, [title, question, result, border]]) => {
+    const c = s.checks[id], state = c.status === "not_run" ? "none" : c.outcome;
+    return { id, title, question, result: state === "none" ? `Not tested: ${c.reason}` : result(c.metrics), limit: state === "none" ? null : border(), state, counted: true, label: STATE[state] };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Data of the two pictures (drawn by the client or by render_overview.py)
 // ---------------------------------------------------------------------------
@@ -105,7 +125,9 @@ function strategyList(p, base, naive, sheet, rr) {
   return rows.map(([k, v]) => `- **${k}:** ${v}`).join("\n");
 }
 
-function reason({ verdict: v, checks }, alone) {
+function reason({ verdict: v, checks }, alone, s) {
+  if (s?.failing.length) return `rejected by ${s.failing.join(", ")}`;
+  if (s?.capping.length) return `caution or not run: ${[...v.capping, ...s.capping].join(", ")}`;
   if (v.stoppedAt === "C3") return "the backtest does not trade the stated rules (C3)";
   if (v.gateFailed) return alone ? "no gain left after costs (C4)" : "it does not beat its naive version (C4)";
   if (v.failing.length) return `rejected by ${v.failing.join(", ")}`;
@@ -121,18 +143,19 @@ export function main(argv) {
   const checked = Object.keys(h.runs).find((role) => h.runs[role].realistic), stats = inference(cr, checked);
   const author = load("author.settings.json"), base = load(`${checked}.settings.json`), alone = rr.flags.author_is_naive === true, naive = alone ? null : load("naive.settings.json", true);
   const name = String(h.source?.ref ?? "Strategy").replace(/\s+/g, " ").trim();
-  const v = h.verdict, total = (role) => (typeof cr.netPl?.[role] === "number" ? usd(cr.netPl[role]) : null);
-  const picture = { schemaVersion: "lambo-overview/1", name, verdict: v.value, stoppedAt: v.stoppedAt ?? (v.gateFailed ? "C4" : null),
+  const s = readStage2(argv[1]), v = h.verdict, value = s?.verdict ?? v.value, total = (role) => (typeof cr.netPl?.[role] === "number" ? usd(cr.netPl[role]) : null);
+  const picture = { schemaVersion: "lambo-overview/1", name, verdict: value, stoppedAt: v.stoppedAt ?? (v.gateFailed ? "C4" : null),
     basis: `${rr.range.from} to ${rr.range.through}, ${checked === "author" ? "the author's costs" : `${rr.costsExample ? "example" : "own"} costs`}, gains after costs.`, notAdvice: "Not advice.",
-    checks: cards(h, stats, rr), netPlPerYear: yearsData(cr.yearlyNetPl, checked) };
+    checks: [...cards(h, stats, rr), ...(s ? cards2(s) : [])], netPlPerYear: yearsData(cr.yearlyNetPl, checked) };
   writeFileSync(path("overview.json"), JSON.stringify(picture, null, 2) + "\n");
   const k = cr.keyFigures, part = (x) => (x ? `${each({ mean: x.meanPerEntry, ...x.ci })} from ${x.entries} trades` : "no trades");
-  const text = [`**${oneLine(name)}** (${author.underlying})`, strategyList(author, base, naive, sheet, rr), `**Verdict: ${v.value}**, ${reason(h, alone)}.`,
+  const text = [`**${oneLine(name)}** (${author.underlying})`, strategyList(author, base, naive, sheet, rr), `**Verdict: ${value}**, ${reason(h, alone, s)}.${s ? ` Both stages; stage 1 alone: ${v.value}.` : ""}`,
     `**Net P&L after costs:** ${total(checked) ?? "not read"}${naive && total("naive") ? `; naive version ${total("naive")}` : ""}.`,
     ...(k ? [`**Key figures (per logged trade):** ${pct(k.winRate)} winners${k.avgLoss < 0 ? `; the average winner is ${(k.avgWin / -k.avgLoss).toFixed(2)} times the average loser` : ""}; largest drawdown ${k.maxDrawdown.toFixed(1)} % of the account, on closed trades.`] : []),
     ...(names.published ? [`**Since publication (${names.published}):** ${part(cr.sincePublication?.since)}; before: ${part(cr.sincePublication?.before)}. Only the time since then could not influence the choice of the rules.`] : []),
     ...(v.naiveHint ? ["**Note:** the naive version did no worse and made money. That does not make it a tested strategy: it can be triaged on its own."] : []),
     ...(names.naiveOf ? [`**Note:** this version was picked after it did better in another triage (${oneLine(names.naiveOf)}), so its result is likely too good.`] : []),
+    ...(s ? [`**Not tested:** ${[...h.notTested, ...s.notTested].map((n) => `${n.id === "liquidity" ? "" : `${n.id} `}${n.name} (${oneLine(n.reason)})`).join("; ")}.`] : []),
     NOT_ADVICE].join("\n\n") + "\n";
   writeFileSync(path("overview.md"), text);
   return text;
