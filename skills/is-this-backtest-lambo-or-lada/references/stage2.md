@@ -33,7 +33,7 @@ C12 and C13 need the marked daily equity of the realistic run and of the naive r
 
 ## 3. Sweeps
 
-For each entry of `optimizations.sweeps`, one after the other: check with `list_optimizer_parameters` on `optimizations.savedBacktestId` that the path is offered and its current value is the author's (else leave the sweep out), then `run_optimizer` with that id and `dimensions: [<dimension>]`, nothing else changed; poll `get_optimization_status`; read every cell with `get_optimization_results`. The script refuses a sweep whose cell at the author's value does not make the realistic run's net P&L.
+For each entry of `optimizations.sweeps`, one after the other: check with `list_optimizer_parameters` on `optimizations.savedBacktestId` that the path is offered and its current value is the author's (else leave the sweep out), then `run_optimizer` with that id and `dimensions: [<dimension>]`, nothing else changed; poll `get_optimization_status`; read every cell with `get_optimization_results`. Keep the planned values: the script refuses any others, and a sweep whose cell at the author's value does not make the realistic run's net P&L.
 
 **Every weekday.** With `weekdays` not `null`, run `all_days.settings.json` unchanged after the sweeps, save it as `weekdays.label`, capture it and import it into a block of its own under that label ([runs.md](runs.md)).
 
@@ -45,7 +45,7 @@ Write `<run folder>/stage2-results.json` ([../templates/stage2-results.json](../
 - `authorTrials`: a number the author states, else `null`.
 - `fillAudit`: the `audit_fills` answer; `sample` may be cut to the trades that have an entry in `artifacts` or a finding with `outsideQuotes: true`, each as answered.
 - `alpha`, `sharpe`: the two answers unchanged.
-- `sweeps`: the `get_optimization_results` answers unchanged; `[]` with `sweepsNotRun` (the reason) when none ran.
+- `sweeps`: the `get_optimization_results` answers unchanged; `sweepsNotRun` (the reason) when one or all did not run.
 - `drawdowns`: `{ "realistic": …, "naive": … }`, the two `drawdown_attribution` answers for the arguments in `drawdowns` (no `naive` when the strategy is its own naive version).
 - `weekdays`: the rows of `weekdays.sql` with the block id filled in; leave it out when `weekdays` is `null`.
 - An answer that is missing: `{ "notRun": "<reason>" }`.
@@ -60,7 +60,7 @@ It writes `stage2.json`; `handover.json` stays as it is. Then run step 8 again: 
 
 ## Reading the result
 
-- **C11** compares a sample (random trades, best and worst days). "At a bad quote" is a fill while the quote was very wide or jumped; its gain may not have been there. Trades whose legs all expire are not compared, so a strategy held to expiry often ends as not tested.
+- **C11** compares a sample (random trades, best and worst days); with fewer than 20 compared trades, or under half of the sample, it is not tested. "At a bad quote" is a fill while the quote was very wide or jumped; its gain may not have been there. Trades whose legs all expire are not compared, so a strategy held to expiry often ends as not tested.
 - **C12** takes out the part of the daily gain that moves with the underlying (beta). It is not the gain without volatility risk.
-- **C13, luck:** the chance that the best of N settings without any advantage over the naive version looks this good. It is not the chance that the strategy is luck; never say so. A caution is common: over 7 years a true advantage with an annual Sharpe of 1.5 passes in about 69 % of the cases, 1.0 in 24 %; short records rarely pass. Gains from few large winners pass somewhat too easily.
+- **C13, luck:** the chance that the best of N settings (N = the author's own tries, 100 when unknown) without any advantage over the naive version looks this good. It is not the chance that the strategy is luck; never say so. A caution is common: over 7 years a true advantage with an annual Sharpe of 1.5 passes in about 72 % of the cases, 1.0 in 26 %; short records rarely pass. Gains from few large winners pass somewhat too easily.
 - **C13, neighbours:** settings next to the author's that lose money speak against him. Neighbours that gain prove little: they trade almost the same days, so a lucky setting has gaining neighbours too.

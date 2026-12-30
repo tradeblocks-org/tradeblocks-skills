@@ -337,6 +337,7 @@
         "widthOverMid": 0.5,
         "midJump": 0.2
       },
+      "minChecked": 20,
       "minCheckedShare": 0.5
     },
     "minAlphaMonths": 24,
@@ -366,7 +367,7 @@
           }
         ],
         "changed": "2026-12-30",
-        "reason": "draft values, not calibrated; outsideShare = checked trades with a fill outside bid and ask; badQuotePlShare = |P&L| of the sampled trades filled at a very wide or jumping quote over the realistic run's net P&L; with fewer than minCheckedShare of the sample checked and no rule triggered the check is not tested"
+        "reason": "draft values, not calibrated; outsideShare = checked trades with a fill outside bid and ask; badQuotePlShare = |P&L| of the sampled trades filled at a very wide or jumping quote over the realistic run's net P&L; with fewer than minChecked trades or minCheckedShare of the sample compared the check is not tested"
       },
       "C12": {
         "name": "Gain does not come from the market's direction",
@@ -401,7 +402,7 @@
           }
         ],
         "changed": "2026-12-30",
-        "reason": "luckP = 1 - PSR^N: the chance that the best of N settings without any advantage over the naive version looks at least this good. Measured on 4,000 synthetic strategies per case (6.9 years, fat tails, N 126): 3 % of pure luck (best of 100) passes, and 24, 69 and 96 % of strategies with a true annual Sharpe of 1.0, 1.5 and 2.0 over the naive version; so a miss is a caution, never a rejection. A deflated Sharpe above 0.95 would pass only 6, 37 and 82 %. For gains from few large winners (skew 5) 17 % of pure luck passes. losingNeighbourShare = settings up to 2 steps away that lose money after costs: above one half in under 3 % of the strategies with a true Sharpe of 1.0 or more (up to 9 % with 3 years of data), but it finds luck just as rarely. A plateau rule was dropped: it rejected 63 to 80 % of the true strategies and 66 % of the lucky ones"
+        "reason": "luckP = 1 - PSR^N: the chance that the best of N settings without any advantage over the naive version looks at least this good. Measured on 4,000 synthetic strategies per case (6.9 years, fat tails, N 100): 4 % of pure luck (best of 100) passes, and 26, 72 and 96 % of strategies with a true annual Sharpe of 1.0, 1.5 and 2.0 over the naive version; so a miss is a caution, never a rejection. A deflated Sharpe above 0.95 (N 126) would pass only 6, 37 and 82 %. For gains from few large winners (skew 5) 20 % of pure luck passes. losingNeighbourShare = settings up to 2 steps away that lose money after costs: above one half in under 3 % of the strategies with a true Sharpe of 1.0 or more (up to 9 % with 3 years of data), but it finds luck just as rarely. A plateau rule was dropped: it rejected 63 to 80 % of the true strategies and 66 % of the lucky ones"
       }
     }
   },

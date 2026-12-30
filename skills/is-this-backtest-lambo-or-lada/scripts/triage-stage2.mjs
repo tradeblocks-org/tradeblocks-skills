@@ -47,23 +47,27 @@ export function sweeps(p) {
     for (let i = 0; i < k && start - step >= low; i++) start -= step;
     for (let i = 0; i < k && end + step <= high; i++) end += step;
     if (start === v || end === v) return skipped.push({ setting: name, reason: `no step of ${step} to both sides of ${v}` });
-    out.push({ setting: name, dimension: { parameterPath: path, start, step, end } });
+    out.push({ setting: name, dimension: { parameterPath: path, start, step, end }, values: Array.from({ length: Math.round((end - start) / step) + 1 }, (_, i) => start + i * step) });
   };
   const dte = legs.map((l) => l.daysToExpiration), near = Math.min(...dte), front = dte.indexOf(near), back = Math.min(...dte.filter((d) => d > near));
   add("days to expiration", `legs.${front}.daysToExpiration`, Math.max(1, Math.round(near / 10)), 1, back - 1, dte.filter((d) => d === near).length > 1 ? "several legs share the expiry; one sweep moves only one of them" : near < 3 ? "under 3 days" : null);
   const short = legs.findIndex((l) => l.buySell === "Sell" && l.metricType === "Delta");
   add("delta of the short leg", `legs.${short}.delta`, Math.max(1, Math.round(Math.abs(valueAt(p, `legs.${short}.delta`) ?? 0) / 10)), 1, 99,
-    short < 0 ? "no short leg is chosen by delta" : legs.some((l, i) => i !== short && l.type === legs[short].type && l.metricType !== "ChildLeg") ? "the bought leg does not move with the short leg" : null);
+    short < 0 ? "no short leg is chosen by delta" : legs.some((l, i) => i !== short && l.type === legs[short].type && !(l.metricType === "ChildLeg" && l.childMetricType === "ParentOffset")) ? "the bought leg does not move with the short leg" : null);
   // The opening range and the moving average choose the days, so they are settings luck can hide in.
   const orb = p.useOpeningRangeBreakout ? minutes(p.openingRangeBreakoutEndTime) : NaN;
   add("end of the opening range", "openingRangeBreakoutEndTime", Math.max(5, 5 * Math.round((orb - 570) / 20)), 575, minutes(p.useFloatingEntryTime ? p.maxEntryTime : p.entryTime) - 1, p.useOpeningRangeBreakout ? null : "no opening range breakout");
-  const at = p.entrySmaCondition ? SMA.indexOf(p.entrySmaLength) : -1;
-  if (at < 1 || at === SMA.length - 1) skipped.push({ setting: "length of the moving average", reason: at < 0 ? "no moving average" : "no shorter and longer one" });
+  const at = p.entrySmaCondition && p.entrySmaCondition !== "CompareSma" ? SMA.indexOf(p.entrySmaLength) : -1;
+  if (at < 1 || at === SMA.length - 1) skipped.push({ setting: "length of the moving average", reason: at < 0 ? "no single moving average" : "no shorter and longer one" });
   // Option Omega sweeps a fixed list of lengths without a step.
-  else out.push({ setting: "length of the moving average", dimension: { parameterPath: "entrySmaLength", start: SMA[Math.max(0, at - k)], end: SMA[Math.min(SMA.length - 1, at + k)] } });
+  else {
+    const values = SMA.slice(Math.max(0, at - k), at + k + 1);
+    out.push({ setting: "length of the moving average", dimension: { parameterPath: "entrySmaLength", start: values[0], end: values.at(-1) }, values });
+  }
   const x = p.exitConditions?.[0], target = x?.maxProfit;
-  add("profit target", "exitConditions.0.maxProfit", target >= 25 ? 5 : Math.max(1, Math.round(target / 5)), 1, Infinity, !(target > 0) ? "no profit target" : p.exitConditions.length > 1 ? "several exit groups" : x.profitType !== "Percentage" ? "not in percent" : null);
-  add("entry time", "entryTime", 15, 572, 959, p.additionalEntryTimes?.length ? "several entry times" : null);
+  add("profit target", "exitConditions.0.maxProfit", target >= 25 ? 5 : Math.max(1, Math.round(target / 5)), 1, p.isEntryPremiumDebit === true ? Infinity : 100, !(target > 0) ? "no profit target" : p.exitConditions.length > 1 ? "several exit groups" : x.profitType !== "Percentage" ? "not in percent" : null);
+  // An entry before the opening range ends never trades.
+  add("entry time", "entryTime", 15, Math.max(572, num(orb) ? orb + 1 : 0), 959, p.useFloatingEntryTime ? "an entry window, no fixed time" : p.additionalEntryTimes?.length ? "several entry times" : null);
   return { sweeps: out.slice(0, S.sweeps.max), skipped: [...skipped, ...out.slice(S.sweeps.max).map((s) => ({ setting: s.setting, reason: `at most ${S.sweeps.max} sweeps` }))] };
 }
 
@@ -87,7 +91,7 @@ function load(folder) {
 export function plan(folder) {
   const { h, rr, role, alone, settings } = load(folder), r = h.runs[role], n = h.runs.naive;
   const strategy = r.label, coverage = rr.range, capitalBasis = { mode: "fixed", amount: rr.returnBasis?.startingFunds };
-  const { minCheckedShare: _, ...audit } = S.fillAudit;
+  const { minCheckedShare: _, minChecked: __, ...audit } = S.fillAudit;
   const base = { blockId: "<realistic block>", strategy, capitalBasis, coverage };
   // The realistic run on every weekday: one more backtest, only when the author picked weekdays.
   const days = chosenDays(settings), allDays = { label: `${strategy} all-days`, settingsFile: "all_days.settings.json" };
@@ -99,7 +103,7 @@ export function plan(folder) {
     calls: {
       audit_fills: { blockId: "<realistic block>", strategy, underlying: settings.underlying, ...audit },
       get_benchmark_alpha: { ...base, benchmark: { ticker: settings.underlying }, riskFree: "DTB3", hac: {} },
-      get_sharpe_inference: { ...base, trials: [1], grid: "xnys", ...(alone ? {} : { baseline: { blockId: "<naive block>", strategy: n?.label ?? null } }) },
+      get_sharpe_inference: !alone && !n ? { notRun: "no naive run" } : { ...base, trials: [1], grid: "xnys", ...(alone ? {} : { baseline: { blockId: "<naive block>", strategy: n?.label ?? null } }) },
     },
     drawdowns: { tool: "drawdown_attribution", realistic: { blockId: h.block, strategy }, ...(alone || !n ? {} : { naive: { blockId: h.block, strategy: n.label } }) },
     weekdays: days ? { chosen: days, ...allDays, sql: `SELECT isodow(date_opened) AS weekday, COUNT(*) AS trades, SUM(pl) AS "netPl" FROM trades.trade_data WHERE block_id = '<all-days block>' AND strategy = '${allDays.label.replaceAll("'", "''")}' GROUP BY 1 ORDER BY 1` } : null,
@@ -136,12 +140,11 @@ function fills(a, { label, netPl }) {
   const outside = (t) => (t.findings ?? []).filter((f) => f.outsideQuotes === true).length;
   if (flagged.length !== c.artifacts || sample.reduce((n, t) => n + outside(t), 0) !== c.outsideQuotes)
     bad(`fillAudit.sample does not hold the ${c.artifacts} trades with an artifact and the ${c.outsideQuotes} fills outside the quotes of its counts: save each of those trades as answered`);
-  if (!c.quoted) return untested(a.notRunReason ?? `no sampled trade could be compared (held to expiry, or no quotes)`);
+  if (!c.quoted) return untested(a.notRunReason ?? "no sampled trade could be compared (held to expiry, or no quotes)");
+  if (c.quoted < S.fillAudit.minChecked || c.quoted / c.sampled < S.fillAudit.minCheckedShare) return untested(`only ${c.quoted} of ${c.sampled} trades could be compared (held to expiry, or no quotes)`);
   const gross = flagged.reduce((s, t) => s + Math.abs(t.pl), 0);
   const metrics = { checked: c.quoted, sampled: c.sampled, checkedShare: c.quoted / c.sampled, outsideTrades: sample.filter(outside).length, outsideShare: sample.filter(outside).length / c.quoted, badQuoteTrades: flagged.length, badQuotePlShare: netPl > 0 ? gross / netPl : null, tradesInRecord: a.tradesInRecord ?? null, tradesInQuoteRange: a.tradesInQuoteRange ?? null };
-  const row = judged("C11", metrics, { flagged: flagged.map(({ dateOpened, timeOpened, dateClosed, pl }) => ({ dateOpened, timeOpened, dateClosed, pl })) });
-  return row.outcome === "pass" && metrics.checkedShare < S.fillAudit.minCheckedShare
-    ? { ...untested(`only ${c.quoted} of ${c.sampled} trades could be compared (held to expiry, or no quotes)`), metrics } : row;
+  return judged("C11", metrics, { flagged: flagged.map(({ dateOpened, timeOpened, dateClosed, pl }) => ({ dateOpened, timeOpened, dateClosed, pl })) });
 }
 
 /** Both daily-log tools: the run itself, marked daily equity, the fixed capital of stage 1. */
@@ -164,11 +167,13 @@ function direction(a, ctx) {
   return judged("C12", { alphaPerDay: a.alphaUsdPerDay, alphaLow: a.alphaUsdPerDay - half, alphaHigh: a.alphaUsdPerDay + half, beta: a.beta?.estimate ?? null, p: a.alpha.p ?? null, from, through });
 }
 
-/** One sweep: its cells in order, the author's cell, and the neighbours up to two steps away. */
-function sweep(o, { settings, netPl }) {
+/** One sweep as planned: its cells in order, the author's cell, and the neighbours up to two steps away. */
+function sweep(o, { settings, netPl, planned }) {
   const id = o.optimizationId, path = o.dimensions?.[0]?.parameterPath;
   if (o.dimensions?.length !== 1 || !Array.isArray(o.cells) || o.cells.length !== o.totalCount) bad(`optimization ${id}: save the whole get_optimization_results answer of a sweep of one setting (every cell)`);
-  const cells = o.cells.map((c) => ({ value: c.coordinate[0].value, profit: num(c.profit) ? c.profit : null })).sort((a, b) => a.value - b.value);
+  const cells = o.cells.map((c) => ({ value: c.coordinate?.[0]?.value, profit: num(c.profit) && c.numberOfTrades !== 0 ? c.profit : null })).sort((a, b) => a.value - b.value);
+  const want = planned.find((p) => p.dimension.parameterPath === path)?.values;
+  if (!want || JSON.stringify(cells.map((c) => c.value)) !== JSON.stringify(want)) bad(`optimization ${id} sweeps ${path} over ${cells.map((c) => c.value).join(", ")}, the plan ${want ? `over ${want.join(", ")}` : "does not"}: run the sweep as planned`);
   const own = valueAt(settings, path), at = cells.findIndex((c) => c.value === own);
   if (at < 0) bad(`optimization ${id}: the author's ${path} ${own} is not one of its cells`);
   const label = o.dimensions[0].label ?? path;
@@ -180,7 +185,7 @@ function sweep(o, { settings, netPl }) {
 }
 
 function luck(res, ctx) {
-  const s = res.sharpe, why = missing(s, "get_sharpe_inference"), list = Array.isArray(res.sweeps) ? res.sweeps : [];
+  const s = res.sharpe, why = missing(s, "get_sharpe_inference"), given = Array.isArray(res.sweeps) ? res.sweeps : [], list = given.filter((o) => !o.notRun);
   if (res.authorTrials !== null && !(Number.isInteger(res.authorTrials) && res.authorTrials > 0)) bad("authorTrials is the number of variants the author says he tried, null when unknown");
   if (!why) {
     sameSeries(s, "sharpe", ctx);
@@ -191,11 +196,15 @@ function luck(res, ctx) {
   const done = list.map((o) => sweep(o, ctx));
   if (uniq(done.map((d) => d.path)).length !== done.length) bad("two sweeps of the same setting: save one");
   const near = done.flatMap((d) => d.near), enough = near.length >= S.sweeps.minNeighbours;
-  if (why && !enough) return untested([why, list.length ? `only ${near.length} neighbour settings` : (res.sweepsNotRun ?? "no neighbour settings run")].join("; "));
-  const assumed = res.authorTrials === null, cells = done.reduce((n, d) => n + d.cells.length - 1, 1);
-  const trials = (assumed ? S.defaultAuthorTrials : res.authorTrials) + (done.length ? cells : 0);
-  const metrics = { luckP: why ? null : 1 - s.psr ** trials, trials, authorTrialsAssumed: assumed, neighbours: near.length, losingNeighbours: near.filter((c) => c.profit <= 0).length, losingNeighbourShare: enough ? near.filter((c) => c.profit <= 0).length / near.length : null };
-  const parts = [why && `luck: ${why}`, !enough && `neighbour settings: ${list.length ? `only ${near.length}` : (res.sweepsNotRun ?? "not run")}`].filter(Boolean);
+  const left = ctx.planned.filter((p) => !done.some((d) => d.path === p.dimension.parameterPath)).map((p) => p.setting);
+  const reason = res.sweepsNotRun ?? res.sweeps?.notRun ?? given.find((o) => o.notRun)?.notRun ?? "not run";
+  const gap = !ctx.planned.length ? "no setting could be varied" : left.length ? `${left.join(", ")} not varied: ${reason}` : !enough ? `only ${near.length} neighbour settings traded` : null;
+  if (why && !enough) return untested([why, gap].join("; "));
+  // The author did not choose from our sweeps, so their cells are no tries of his.
+  const assumed = res.authorTrials === null, trials = assumed ? S.defaultAuthorTrials : res.authorTrials;
+  const losing = near.filter((c) => c.profit < 0).length;
+  const metrics = { luckP: why ? null : 1 - s.psr ** trials, trials, authorTrialsAssumed: assumed, neighbours: near.length, losingNeighbours: losing, losingNeighbourShare: enough ? losing / near.length : null };
+  const parts = [why && `luck: ${why}`, gap].filter(Boolean);
   return judged("C13", metrics, { sweeps: done.map(({ path, label, own, cells: c }) => ({ path, label, own, cells: c })), ...(parts.length ? { status: "partial", reason: parts.join("; ") } : {}) });
 }
 
@@ -203,11 +212,10 @@ function luck(res, ctx) {
 function risk(d, { alone, label, naive }) {
   const why = missing(d, "drawdown_attribution");
   if (why) return { status: "not_run", reason: why };
-  const usd = (a, of, what) => {
-    if (!same(a?.filters?.strategy, of) || !num(a.drawdownPeriod?.maxDrawdown)) bad(`drawdowns.${what} is the drawdown_attribution answer for ${JSON.stringify(of)}`);
-    return a.drawdownPeriod.maxDrawdown;
-  };
-  return { status: "run", metrics: { drawdown: usd(d.realistic, label, "realistic"), naiveDrawdown: alone ? null : usd(d.naive, naive, "naive") } };
+  // drawdownPeriod is null when the equity never fell. A display never stops the verdict: an odd answer is not tested.
+  const usd = (a, of) => (!a || !same(a.filters?.strategy, of) ? null : a.drawdownPeriod === null ? 0 : a.drawdownPeriod?.maxDrawdown ?? null);
+  const drawdown = usd(d.realistic, label);
+  return drawdown === null ? { status: "not_run", reason: "no drawdown_attribution answer for the realistic run" } : { status: "run", metrics: { drawdown, naiveDrawdown: alone ? null : usd(d.naive, naive) } };
 }
 
 /** The gain per weekday of the run on every weekday: shown, decides nothing. */
@@ -216,16 +224,16 @@ function weekdays(rows, { settings, netPl }) {
   if (!chosen) return null;
   const why = missing(rows, "the run on every weekday");
   if (why) return { status: "not_run", reason: why };
-  if (!Array.isArray(rows) || !rows.length || !rows.every((r) => WEEK[r.weekday - 1] && num(r.trades) && num(r.netPl))) bad("weekdays are the rows of stage2-request.json weekdays.sql: { weekday, trades, netPl }");
+  if (!Array.isArray(rows) || !rows.length || !rows.every((r) => WEEK[r.weekday - 1] && num(r.trades) && num(r.netPl))) return { status: "not_run", reason: "no rows of the run on every weekday" };
   const days = WEEK.map((day, i) => { const r = rows.find((x) => x.weekday === i + 1); return { day, chosen: chosen.includes(day), trades: r?.trades ?? 0, netPl: r?.netPl ?? 0 }; });
   const own = days.filter((d) => d.chosen).reduce((s, d) => s + d.netPl, 0);
-  // Without a cap on open trades the author's days are the realistic run itself.
-  if (!settings.maxOpenTrades && Math.abs(own - netPl) > Math.max(1, 0.01 * Math.abs(netPl))) bad(`weekdays: the author's days make ${own}, the realistic run ${netPl}: the run on every weekday has other settings`);
+  // Other days can change the author's own trades (size by account, a cap on open trades); then the days do not compare.
+  if (Math.abs(own - netPl) > Math.max(1, 0.01 * Math.abs(netPl))) return { status: "not_run", reason: "with every weekday the author's own days trade differently" };
   return { status: "run", metrics: { days } };
 }
 
-export function evaluate2(res, { h, rr, role, alone, settings, netPl }) {
-  const ctx = { label: h.runs[role].label, naive: h.runs.naive?.label, netPl, alone, settings, underlying: settings.underlying, range: rr.range, funds: rr.returnBasis?.startingFunds };
+export function evaluate2(res, { h, rr, role, alone, settings, netPl, planned }) {
+  const ctx = { planned, label: h.runs[role].label, naive: h.runs.naive?.label, netPl, alone, settings, underlying: settings.underlying, range: rr.range, funds: rr.returnBasis?.startingFunds };
   const checks = { C11: fills(res.fillAudit, ctx), C12: direction(res.alpha, ctx), C13: luck(res, ctx) };
   for (const id of Object.keys(checks)) checks[id] = { name: S.checks[id].name, ...checks[id] };
   const by = (o) => Object.keys(checks).filter((id) => checks[id].outcome === o), failing = by("reject"), capping = by("cap");
@@ -238,8 +246,9 @@ export function evaluate2(res, { h, rr, role, alone, settings, netPl }) {
 
 export function verdict(folder, log) {
   const ctx = load(folder), sha = sha256(join(folder, "handover.json"));
-  if (ctx.read("stage2-request.json").handoverSha256 !== sha) fail("NOT_READY", "stage 1 ran again after the plan: run triage-stage2.mjs plan again");
-  const report = { schemaVersion: "lambo-stage2/1", handoverSha256: sha, skillVersion: ctx.h.skill.version, thresholdsSha256: sha256(THRESHOLDS), ...evaluate2(ctx.read("stage2-results.json"), ctx) };
+  const request = ctx.read("stage2-request.json");
+  if (request.handoverSha256 !== sha) fail("NOT_READY", "stage 1 ran again after the plan: run triage-stage2.mjs plan again");
+  const report = { schemaVersion: "lambo-stage2/1", handoverSha256: sha, skillVersion: ctx.h.skill.version, thresholdsSha256: sha256(THRESHOLDS), ...evaluate2(ctx.read("stage2-results.json"), { ...ctx, planned: request.optimizations.sweeps }) };
   writeFileSync(join(folder, "stage2.json"), JSON.stringify(report, null, 2) + "\n");
   if (log) appendFileSync(log, JSON.stringify({ stage: 2, source: ctx.h.source?.ref ?? null, block: ctx.h.block, ...report }) + "\n");
   return report;

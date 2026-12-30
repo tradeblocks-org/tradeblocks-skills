@@ -80,7 +80,7 @@ const limit2 = (id, metric) => THRESHOLDS2.checks[id].rules.find((r) => r.metric
 export function cards2(s) {
   const luck = (p) => (p > 0.99 ? "over 99 %" : p < 0.01 ? "under 1 %" : pct(p));
   const text = {
-    C11: ["Fills", "Do the fills match real option quotes?", (m) => `${m.checked} trades checked: ${m.outsideTrades} outside the quotes, ${m.badQuoteTrades} at a bad quote${m.badQuoteTrades && m.badQuotePlShare !== null ? ` (${pct(m.badQuotePlShare)} of the gain)` : ""}`,
+    C11: ["Fills", "Do the fills match real option quotes?", (m) => `${m.checked}${m.tradesInRecord ? ` of ${m.tradesInRecord}` : ""} trades checked: ${m.outsideTrades} outside the quotes, ${m.badQuoteTrades} at a bad quote${m.badQuoteTrades && m.badQuotePlShare !== null ? ` (${pct(m.badQuotePlShare)} of the gain)` : ""}`,
       () => `at most ${pct(limit2("C11", "outsideShare"))} outside; bad quotes under ${pct(limit2("C11", "badQuotePlShare"))} of the gain`],
     C12: ["Market direction", "Is there a gain without the market's direction?", (m) => `${m.alphaPerDay < 0 ? "" : "+"}${usd(m.alphaPerDay, 2)} per day ${band({ low: m.alphaLow, high: m.alphaHigh }, 2)}, ${month(m.from)} to ${month(m.through)}`, () => "the whole interval above zero"],
     C13: ["Luck", "More than luck in choosing the settings?", (m) => [m.luckP !== null && `Luck alone looks this good in ${luck(m.luckP)} of cases (${m.trials} tries${m.authorTrialsAssumed ? " assumed" : ""})`, m.losingNeighbourShare !== null && `${m.losingNeighbours} of ${m.neighbours} neighbours lose`].filter(Boolean).join("; "),
@@ -90,8 +90,9 @@ export function cards2(s) {
   // Shown for information: no limit, no part in the verdict.
   const shown = (title, question, x, result) => (x ? [{ id: "Info", title, question, result: x.status === "run" ? result(x.metrics) : `Not tested: ${x.reason}`, limit: null, state: x.status === "run" ? "info" : "none", counted: true, label: STATE[x.status === "run" ? "info" : "none"] }] : []);
   return [...Object.entries(text).map(([id, [title, question, result, border]]) => {
-    const c = s.checks[id], state = c.status === "not_run" ? "none" : c.outcome;
-    return { id, title, question, result: state === "none" ? `Not tested: ${c.reason}` : result(c.metrics), limit: state === "none" ? null : border(), state, counted: true, label: STATE[state] };
+    // Neighbours that gain prove little, so without the luck part C13 is not passed.
+    const c = s.checks[id], half = id === "C13" && c.metrics?.luckP === null && c.outcome === "pass", state = c.status === "not_run" || half ? "none" : c.outcome;
+    return { id, title, question, result: state === "none" ? `Not tested: ${c.reason}${half ? `; ${result(c.metrics)}` : ""}` : result(c.metrics), limit: state === "none" ? null : border(), state, counted: true, label: STATE[state] };
   }), ...shown("Risk", "How deep did it fall, beside its naive version?", risk, (m) => `Largest drawdown ${usd(m.drawdown)}${m.naiveDrawdown === null ? "" : `, naive version ${usd(m.naiveDrawdown)}`}`),
   ...shown("Weekdays", "What did the weekdays make that the author leaves out?", weekdays, (m) => `Traded: ${m.days.filter((d) => d.chosen).map(day).join(", ")}. Left out: ${m.days.filter((d) => !d.chosen).map(day).join(", ")}`)];
 }

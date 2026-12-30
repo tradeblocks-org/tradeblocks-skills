@@ -91,8 +91,8 @@ test("everything passes: continue; handover.json is not touched; the log gets on
   f.write("stage2-results.json", answers(f));
   const log = join(f.dir, "log.jsonl"), r = verdict(f.dir, log);
   assert.deepEqual([r.stage1, r.verdict, r.notTested], ["continue", "continue", []]);
-  // 100 assumed variants and 9 cells; the author's cell counts once.
-  assert.equal(r.checks.C13.metrics.trials, 109);
+  // The cells of our own sweeps are no tries of the author.
+  assert.equal(r.checks.C13.metrics.trials, 100);
   assert.equal(readFileSync(join(f.dir, "handover.json"), "utf8"), before);
   assert.equal(JSON.parse(readFileSync(log, "utf8")).stage, 2);
 });
@@ -102,7 +102,7 @@ test("C13: likely luck is a caution, never a reject; the author's own number of 
   assert.deepEqual([at(0.5).checks.C13.outcome, at(0.5).verdict], ["cap", "unclear"]);
   assert.equal(at(0.999).checks.C13.outcome, "cap");
   assert.equal(at(0.999, { authorTrials: 5 }).checks.C13.outcome, "pass");
-  assert.ok(Math.abs(at(0.999).checks.C13.metrics.luckP - (1 - 0.999 ** 109)) < 1e-12);
+  assert.ok(Math.abs(at(0.999).checks.C13.metrics.luckP - (1 - 0.999 ** 100)) < 1e-12);
   assert.throws(() => at(0.999, { authorTrials: undefined }), /BAD_RESULTS: authorTrials/);
 });
 
@@ -110,24 +110,27 @@ test("C13: most neighbour settings losing money rejects, half of them does not",
   const f = folder(), net = f.read("check-results.json").netPl.author;
   const at = (a, b) => judge(f, { sweeps: [sweepOf("legs.0.delta", 30, 3, net, a), sweepOf("exitConditions.0.maxProfit", 50, 5, net, b)] });
   assert.equal(at([-1, -1, 1, 1], [-1, -1, 1, 1]).verdict, "continue");
-  const r = at([-1, -1, 0, 1], [-1, -1, 1, 1]);
+  const r = at([-1, -1, -1, 1], [-1, -1, 1, 1]);
   assert.deepEqual([r.verdict, r.failing, r.checks.C13.metrics.losingNeighbours], ["reject", ["C13"], 5]);
 });
 
-test("C13: only the cells up to two steps away are neighbours; a cell that failed is none", () => {
+test("C13: a neighbour that failed or never traded does not count", () => {
   const f = folder(), net = f.read("check-results.json").netPl.author, s = sweepOf("legs.0.delta", 30, 3, net, [1, 1, 1, 1]);
-  s.cells.push(...[39, 42].map((value) => ({ coordinate: [{ value }], profit: -1 })));
+  // One failed, one never traded: neither gains nor loses.
   s.cells[0].profit = null;
-  s.totalCount = 7;
+  Object.assign(s.cells[1], { profit: 0, numberOfTrades: 0 });
   const r = judge(f, { sweeps: [s, sweepOf("exitConditions.0.maxProfit", 50, 5, net, [1, 1, 1, 1])] }).checks.C13.metrics;
-  assert.deepEqual([r.neighbours, r.losingNeighbours, r.trials], [7, 0, 111]);
+  assert.deepEqual([r.neighbours, r.losingNeighbours, r.trials], [6, 0, 100]);
 });
 
-test("C13: a sweep from another backtest, a cut one or one without the author's cell is refused", () => {
+test("C13: a sweep from another backtest, a cut one or one that was not planned is refused", () => {
   const f = folder(), net = f.read("check-results.json").netPl.author, one = (o) => () => judge(f, { sweeps: [o] });
   assert.throws(one(sweepOf("legs.0.delta", 30, 3, net * 1.1, [1, 1, 1, 1])), /BAD_RESULTS: .*it was run from another backtest/);
   assert.throws(one({ ...sweepOf("legs.0.delta", 30, 3, net, [1, 1, 1, 1]), totalCount: 9 }), /BAD_RESULTS: .*every cell/);
-  assert.throws(one(sweepOf("legs.0.delta", 31, 3, net, [1, 1, 1, 1])), /BAD_RESULTS: .*is not one of its cells/);
+  // Near-copies of the author's run and settings outside the plan are no neighbours.
+  assert.throws(one(sweepOf("legs.0.delta", 30, 0.01, net, [1, 1, 1, 1])), /BAD_RESULTS: .*run the sweep as planned/);
+  assert.throws(one(sweepOf("entrySlippage", 30, 3, net, [1, 1, 1, 1])), /BAD_RESULTS: .*run the sweep as planned/);
+  assert.throws(one({ ...sweepOf("legs.0.delta", 30, 3, net, [1, 1, 1, 1]), cells: [{}, {}, {}, {}, {}] }), /^Error: BAD_RESULTS/);
 });
 
 test("C11: fills outside the quotes and gains at bad quotes are a caution; too few quotes: not tested", () => {
@@ -140,6 +143,9 @@ test("C11: fills outside the quotes and gains at bad quotes are a caution; too f
   assert.equal(at({ outsideQuotes: 3 }, [trade(1, [], 3)]).metrics.outsideTrades, 1);
   assert.equal(at({ outsideQuotes: 6 }, Array.from({ length: 6 }, () => trade(1, [], 1))).outcome, "cap");
   assert.deepEqual([at({ quoted: 24 }).status, at({ quoted: 24 }).outcome, at({ quoted: 25 }).status], ["not_run", "pass", "run"]);
+  // One trade decides nothing, neither way.
+  assert.equal(at({ quoted: 1, outsideQuotes: 1 }, [trade(1, [], 1)]).status, "not_run");
+  assert.equal(at({ sampled: 19, quoted: 19 }).status, "not_run");
   assert.equal(at({ quoted: 0 }).status, "not_run");
   assert.throws(() => at({ artifacts: 1 }), /BAD_RESULTS: fillAudit\.sample does not hold/);
 });
@@ -163,9 +169,9 @@ test("answers of another run, capital, window or without a daily log are refused
 test("nothing could be tested: the verdict of stage 1 stands and every gap is named", () => {
   const none = { notRun: "no such tool" }, r = judge(folder(), { fillAudit: none, alpha: none, sharpe: none, sweeps: [], sweepsNotRun: "no ok for the sweeps" });
   assert.deepEqual([r.verdict, r.notTested.map((n) => n.id)], ["continue", ["C11", "C12", "C13"]]);
-  assert.match(r.notTested[2].reason, /no such tool; no ok for the sweeps/);
+  assert.match(r.notTested[2].reason, /no such tool; .*not varied: no ok for the sweeps/);
   const half = judge(folder(), { sweeps: [], sweepsNotRun: "no ok for the sweeps" }).checks.C13;
-  assert.deepEqual([half.status, half.outcome, half.metrics.trials, half.reason], ["partial", "pass", 100, "neighbour settings: no ok for the sweeps"]);
+  assert.deepEqual([half.status, half.outcome, half.metrics.trials, half.reason], ["partial", "pass", 100, "delta of the short leg, profit target not varied: no ok for the sweeps"]);
 });
 
 test("risk and weekdays are shown and decide nothing", () => {
@@ -179,8 +185,52 @@ test("risk and weekdays are shown and decide nothing", () => {
   const [risk, days] = f.read("overview.json").checks.slice(-2);
   assert.deepEqual([risk.state, risk.result], ["info", "Largest drawdown $500, naive version $2,000"]);
   assert.match(days.result, /^Traded: Mon \$[\d,]+\. Left out: Tue no trades, Wed -\$300, Thu no trades, Fri no trades$/);
-  assert.throws(() => judge(f, { weekdays: [{ weekday: 1, trades: 1, netPl: net / 2 }] }), /BAD_RESULTS: weekdays: the author's days make/);
-  assert.throws(() => judge(f, { drawdowns: { realistic: answers(f).drawdowns.naive } }), /BAD_RESULTS: drawdowns\.realistic/);
+  // A display never stops the verdict.
+  const own = answers(f).drawdowns.realistic, shown = (over) => { const r = judge(f, over); assert.equal(r.verdict, "continue"); return r.shown; };
+  assert.equal(shown({ weekdays: [{ weekday: 1, trades: 1, netPl: net / 2 }] }).weekdays.status, "not_run");
+  assert.equal(shown({ weekdays: {} }).weekdays.status, "not_run");
+  assert.equal(shown({ drawdowns: { realistic: answers(f).drawdowns.naive } }).risk.status, "not_run");
+  for (const drawdowns of [{ realistic: own }, { realistic: own, naive: { notRun: "x" } }]) assert.deepEqual(shown({ drawdowns }).risk.metrics, { drawdown: 500, naiveDrawdown: null });
+  assert.equal(shown({ drawdowns: { realistic: { ...own, drawdownPeriod: null } } }).risk.metrics.drawdown, 0);
+});
+
+test("C13 without the luck part is not shown as passed; losing neighbours still reject", () => {
+  const f = folder(), net = f.read("check-results.json").netPl.author, card = () => { overview(["--run-folder", f.dir]); return f.read("overview.json").checks.find((c) => c.id === "C13"); };
+  assert.equal(judge(f, { sharpe: { notRun: "no such tool" } }).verdict, "continue");
+  assert.deepEqual([card().state, card().result], ["none", "Not tested: luck: no such tool; 0 of 8 neighbours lose"]);
+  judge(f, { sharpe: { notRun: "no such tool" }, sweeps: [sweepOf("legs.0.delta", 30, 3, net, [-1, -1, -1, -1]), sweepOf("exitConditions.0.maxProfit", 50, 5, net, [-1, 1, 1, 1])] });
+  assert.equal(card().state, "reject");
+});
+
+test("a sweep that is missing is named, in every form", () => {
+  const f = folder(), one = answers(f).sweeps.slice(0, 1);
+  assert.match(judge(f, { sweeps: one }).checks.C13.reason, /^profit target not varied: not run$/);
+  assert.match(judge(f, { sweeps: [...one, { notRun: "limit reached" }] }).checks.C13.reason, /^profit target not varied: limit reached$/);
+  assert.match(judge(f, { sweeps: { notRun: "limit reached" } }).checks.C13.reason, /limit reached$/);
+});
+
+test("a strategy that is its own naive version: no baseline, no naive drawdown", () => {
+  const f = folder(), rr = f.read("run-request.json"), a = answers(f);
+  f.write("run-request.json", { ...rr, flags: { ...rr.flags, author_is_naive: true } });
+  assert.equal(plan(f.dir).calls.get_sharpe_inference.baseline, undefined);
+  assert.throws(() => judge(f), /the strategy is its own naive version: no baseline/);
+  const r = judge(f, { sharpe: { ...a.sharpe, baselineStrategy: null } });
+  assert.deepEqual([r.verdict, r.shown.risk.metrics.naiveDrawdown], ["continue", null]);
+});
+
+test("the plan leaves out sweeps that would build another strategy", () => {
+  const paths = (p) => sweeps(p).sweeps.map((s) => s.dimension), child = settings({}, { maxProfit: null });
+  child.legs[1].childMetricType = "Delta";
+  assert.ok(!paths(child).some((d) => d.parameterPath === "legs.0.delta"));
+  const none = { legs: [leg("s", "Sell", 7, { metricType: "StrikeOffset" }), leg("b", "Buy", 7)] };
+  // No entry before the opening range ends, none for an entry window.
+  const orb = { ...none, useOpeningRangeBreakout: true, openingRangeBreakoutEndTime: "10:30:00", entryTime: "10:50:00" };
+  assert.deepEqual(paths(settings(orb, { maxProfit: null })).find((d) => d.parameterPath === "entryTime"), { parameterPath: "entryTime", start: 635, step: 15, end: 680 });
+  assert.ok(!paths(settings({ ...none, useFloatingEntryTime: true, minEntryTime: "10:00:00", maxEntryTime: "11:00:00" }, { maxProfit: null })).length);
+  assert.ok(!paths(settings({ ...none, entrySmaCondition: "CompareSma", entrySmaLength: 10, entrySmaLengthLesser: 9 }, { maxProfit: null })).some((d) => d.parameterPath === "entrySmaLength"));
+  // A credit spread earns at most its credit; a debit strategy can earn more.
+  assert.equal(paths(settings(none, { maxProfit: 95 }))[0].end, 100);
+  assert.equal(paths(settings({ ...none, isEntryPremiumDebit: true }, { maxProfit: 95 }))[0].end, 105);
 });
 
 test("a strategy that trades every weekday needs no run for the weekdays", () => {
@@ -204,7 +254,7 @@ test("the overview shows all checks and the verdict of both stages, and refuses 
   assert.match(text, /\*\*Not tested:\*\* .*C12 .*\(no such tool\)/);
   assert.deepEqual(d.checks.map((c) => c.id), [...Object.keys(thresholds.checks), ...Object.keys(thresholds.stage2.checks), "Info", "Info"]);
   assert.equal(d.verdict, "unclear");
-  assert.match(d.checks.at(-3).result, /^Luck alone looks this good in over 99 % of cases \(109 tries assumed\); 0 of 8 neighbours lose$/);
+  assert.match(d.checks.at(-3).result, /^Luck alone looks this good in over 99 % of cases \(100 tries assumed\); 0 of 8 neighbours lose$/);
   assert.doesNotMatch(text + JSON.stringify(d), /NaN|undefined/);
   f.write("check-results.json", { ...f.read("check-results.json"), runAt: "2027-01-01T00:00:00Z" });
   run(["--results", join(f.dir, "check-results.json")]);
