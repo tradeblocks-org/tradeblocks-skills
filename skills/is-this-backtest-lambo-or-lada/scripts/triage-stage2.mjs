@@ -31,8 +31,10 @@ const minutes = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t ?? ""); return m 
 /** The value a sweep path has in the settings; a time in minutes since midnight. */
 export function valueAt(settings, path) {
   const v = path.split(".").reduce((o, k) => o?.[k], settings);
-  return path === "entryTime" ? minutes(v) : v;
+  return /Time$/.test(path) ? minutes(v) : v;
 }
+
+const SMA = [2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 50, 100, 200];
 
 /** The settings whose neighbours are tested, in fixed order, the author's value in the middle. The stop has C9. */
 export function sweeps(p) {
@@ -51,6 +53,13 @@ export function sweeps(p) {
   const short = legs.findIndex((l) => l.buySell === "Sell" && l.metricType === "Delta");
   add("delta of the short leg", `legs.${short}.delta`, Math.max(1, Math.round(Math.abs(valueAt(p, `legs.${short}.delta`) ?? 0) / 10)), 1, 99,
     short < 0 ? "no short leg is chosen by delta" : legs.some((l, i) => i !== short && l.type === legs[short].type && l.metricType !== "ChildLeg") ? "the bought leg does not move with the short leg" : null);
+  // The opening range and the moving average choose the days, so they are settings luck can hide in.
+  const orb = p.useOpeningRangeBreakout ? minutes(p.openingRangeBreakoutEndTime) : NaN;
+  add("end of the opening range", "openingRangeBreakoutEndTime", Math.max(5, 5 * Math.round((orb - 570) / 20)), 575, minutes(p.useFloatingEntryTime ? p.maxEntryTime : p.entryTime) - 1, p.useOpeningRangeBreakout ? null : "no opening range breakout");
+  const at = p.entrySmaCondition ? SMA.indexOf(p.entrySmaLength) : -1;
+  if (at < 1 || at === SMA.length - 1) skipped.push({ setting: "length of the moving average", reason: at < 0 ? "no moving average" : "no shorter and longer one" });
+  // Option Omega sweeps a fixed list of lengths without a step.
+  else out.push({ setting: "length of the moving average", dimension: { parameterPath: "entrySmaLength", start: SMA[Math.max(0, at - k)], end: SMA[Math.min(SMA.length - 1, at + k)] } });
   const x = p.exitConditions?.[0], target = x?.maxProfit;
   add("profit target", "exitConditions.0.maxProfit", target >= 25 ? 5 : Math.max(1, Math.round(target / 5)), 1, Infinity, !(target > 0) ? "no profit target" : p.exitConditions.length > 1 ? "several exit groups" : x.profitType !== "Percentage" ? "not in percent" : null);
   add("entry time", "entryTime", 15, 572, 959, p.additionalEntryTimes?.length ? "several entry times" : null);
@@ -113,12 +122,12 @@ function fills(a, { label, netPl }) {
   const outside = (t) => (t.findings ?? []).filter((f) => f.outsideQuotes === true).length;
   if (flagged.length !== c.artifacts || sample.reduce((n, t) => n + outside(t), 0) !== c.outsideQuotes)
     bad(`fillAudit.sample does not hold the ${c.artifacts} trades with an artifact and the ${c.outsideQuotes} fills outside the quotes of its counts: save each of those trades as answered`);
-  if (!c.quoted) return untested(a.notRunReason ?? "no option quotes for the sampled trades");
+  if (!c.quoted) return untested(a.notRunReason ?? `no sampled trade could be compared (held to expiry, or no quotes)`);
   const gross = flagged.reduce((s, t) => s + Math.abs(t.pl), 0);
   const metrics = { checked: c.quoted, sampled: c.sampled, checkedShare: c.quoted / c.sampled, outsideTrades: sample.filter(outside).length, outsideShare: sample.filter(outside).length / c.quoted, badQuoteTrades: flagged.length, badQuotePlShare: netPl > 0 ? gross / netPl : null, tradesInRecord: a.tradesInRecord ?? null, tradesInQuoteRange: a.tradesInQuoteRange ?? null };
   const row = judged("C11", metrics, { flagged: flagged.map(({ dateOpened, timeOpened, dateClosed, pl }) => ({ dateOpened, timeOpened, dateClosed, pl })) });
   return row.outcome === "pass" && metrics.checkedShare < S.fillAudit.minCheckedShare
-    ? { ...untested(`option quotes for only ${c.quoted} of ${c.sampled} sampled trades (a trade whose legs all expire is not compared)`), metrics } : row;
+    ? { ...untested(`only ${c.quoted} of ${c.sampled} trades could be compared (held to expiry, or no quotes)`), metrics } : row;
 }
 
 /** Both daily-log tools: the run itself, marked daily equity, the fixed capital of stage 1. */

@@ -58,7 +58,7 @@ test("the plan: finished arguments and at most two sweeps, two steps around the 
   assert.deepEqual(p.calls.get_benchmark_alpha.coverage, f.read("run-request.json").range);
   assert.equal(p.calls.audit_fills.minCheckedShare, undefined);
   assert.deepEqual(p.optimizations.sweeps.map((s) => s.dimension), [{ parameterPath: "legs.0.delta", start: 24, step: 3, end: 36 }, { parameterPath: "exitConditions.0.maxProfit", start: 40, step: 5, end: 60 }]);
-  assert.deepEqual(p.optimizations.skipped.map((s) => s.setting), ["days to expiration", "entry time"]);
+  assert.deepEqual(p.optimizations.skipped.map((s) => s.setting), ["days to expiration", "end of the opening range", "length of the moving average", "entry time"]);
 });
 
 test("a sweep stays inside what the strategy allows: the front leg of a calendar below the back leg, a lone entry time in Option Omega's window", () => {
@@ -68,6 +68,13 @@ test("a sweep stays inside what the strategy allows: the front leg of a calendar
   const wide = settings({ legs: [leg("s", "Sell", 60, { metricType: "StrikeOffset" }), leg("b", "Buy", 90)] });
   assert.deepEqual(sweeps(wide).sweeps[0].dimension, { parameterPath: "legs.0.daysToExpiration", start: 48, step: 6, end: 72 });
   assert.match(sweeps(settings({ additionalEntryTimes: ["11:00:00"] })).skipped.at(-1).reason, /several entry times/);
+});
+
+test("the plan varies the filters that choose the days: the opening range and the moving average", () => {
+  const p = settings({ entryTime: null, useFloatingEntryTime: true, minEntryTime: "10:31:00", maxEntryTime: "13:00:00", useOpeningRangeBreakout: true, openingRangeBreakoutEndTime: "10:30:00", entrySmaCondition: "AboveSma", entrySmaLength: 9 }, { maxProfit: null });
+  assert.deepEqual(sweeps(p).sweeps.map((s) => s.dimension), [{ parameterPath: "legs.0.delta", start: 24, step: 3, end: 36 }, { parameterPath: "openingRangeBreakoutEndTime", start: 600, step: 15, end: 660 }]);
+  p.legs[0].metricType = "StrikeOffset";
+  assert.deepEqual(sweeps(p).sweeps[1].dimension, { parameterPath: "entrySmaLength", start: 7, end: 20 });
 });
 
 test("stage 2 is refused after a reject and after a stop at C3", () => {
